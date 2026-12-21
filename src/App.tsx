@@ -101,11 +101,11 @@ function App() {
     const raw = ovalIds.map(index => face[index]).filter(Boolean).map(p => ({ x: p.x, y: p.y }))
     if (raw.length < 30) return false
     const center = raw.reduce((acc, p) => ({ x: acc.x + p.x / raw.length, y: acc.y + p.y / raw.length }), { x: 0, y: 0 })
-    // Expand above the forehead to retain the hairstyle, and slightly around
-    // the jaw. The phone/hand outside the face mesh is intentionally excluded.
+    // Expand the face oval more generously: keep the complete hairline, ears
+    // and jaw so the final silhouette follows the uploaded portrait, not a tight mask.
     const polygon = raw.map(p => ({
-      x: Math.max(0, Math.min(1, center.x + (p.x - center.x) * 1.17)),
-      y: Math.max(0, Math.min(1, center.y + (p.y - center.y) * (p.y < center.y ? 1.30 : 1.12) - (p.y < center.y ? .025 : 0))),
+      x: Math.max(0, Math.min(1, center.x + (p.x - center.x) * 1.32)),
+      y: Math.max(0, Math.min(1, center.y + (p.y - center.y) * (p.y < center.y ? 1.48 : 1.18) - (p.y < center.y ? .045 : 0))),
     }))
     const minX = Math.max(0, Math.min(...polygon.map(p => p.x)))
     const maxX = Math.min(1, Math.max(...polygon.map(p => p.x)))
@@ -118,12 +118,12 @@ function App() {
     canvas.width = W
     canvas.height = H
     const sample = document.createElement('canvas')
-    const boxW = 430, boxH = 500
+    const boxW = 500, boxH = 550
     const aspect = cropW / cropH
     const drawW = aspect > boxW / boxH ? boxW : boxH * aspect
     const drawH = aspect > boxW / boxH ? boxW / aspect : boxH
-    const cols = Math.max(100, Math.round(drawW / 3.4))
-    const rows = Math.max(110, Math.round(drawH / 3.4))
+    const cols = Math.max(150, Math.round(drawW / 2.45))
+    const rows = Math.max(165, Math.round(drawH / 2.45))
     sample.width = cols
     sample.height = rows
     const ctx = sample.getContext('2d', { willReadFrequently: true })
@@ -148,15 +148,18 @@ function App() {
         const imageY = minY + (y / rows) * (maxY - minY)
         if (!pointInPolygon(imageX, imageY, polygon)) continue
         const at = (xx: number, yy: number) => gray[yy * cols + xx]
+        const luminance = at(x, y)
         const gx = Math.abs(at(x + 1, y) - at(x - 1, y))
         const gy = Math.abs(at(x, y + 1) - at(x, y - 1))
-        const contrast = Math.abs(at(x, y) - (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4)
+        const contrast = Math.abs(luminance - (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4)
         const detail = Math.hypot(gx, gy)
-        // Sparse interior scaffold plus denser points on facial features and edges.
-        const scaffold = (x % 4 === 0 && y % 4 === 0)
-        if (!scaffold && detail < .055 && contrast < .075) continue
-        if (scaffold && ((x * 19 + y * 23) % 5 === 0)) continue
-        const brightness = .70 + Math.min(.28, detail * 1.8 + contrast)
+        // Sample the actual tonal structure instead of drawing a regular dot grid.
+        // Bright skin, eyes, hair highlights and strong edges receive more drones;
+        // dark areas stay sparse, preserving shadows and facial separation.
+        const featureScore = luminance * .72 + detail * 1.45 + contrast * .9
+        const threshold = .20 + ((x * 37 + y * 61) % 17) / 100
+        if (featureScore < threshold) continue
+        const brightness = .42 + Math.min(.56, luminance * .42 + detail * 1.65 + contrast * .9)
         const px = left + (x + .5) * cellW
         const py = top + (y + .5) * cellH
         const t = Math.random() * Math.PI * 2
@@ -166,7 +169,7 @@ function App() {
           x: Math.random() * W, y: Math.random() * H,
           portraitX: px, portraitY: py,
           heartX: 640 + hx * 13, heartY: 280 - hy * 13,
-          size: 1.15 + Math.random() * .35,
+          size: .95 + Math.random() * .48,
           phase: Math.random() * Math.PI * 2,
           brightness,
         })
