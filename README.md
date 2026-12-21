@@ -1,21 +1,26 @@
-# React + TypeScript + Vite
+# SKYSHOW — Personal Light Art
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A private, browser-based drone-inspired portrait light show.
 
-While this project uses React, Vite supports many popular JS frameworks. [See all the supported frameworks](https://vitejs.dev/guide/#scaffolding-your-first-vite-project).
+## Run locally
 
-## Deploy Your Own
-
-Deploy your own Vite project with Vercel.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/vercel/examples/tree/main/framework-boilerplates/vite-react&template=vite-react)
-
-_Live Example: https://vite-react-example.vercel.app_
-
-### Deploying From Your Terminal
-
-You can deploy your new Vite project with a single command from your terminal using [Vercel CLI](https://vercel.com/download):
-
-```shell
-$ vercel
+```bash
+npm install
+npm run dev
 ```
+
+## Features
+
+- Upload a portrait image (JPG, PNG, WebP; up to 12 MB)
+- Convert sampled image pixels into a glowing particle portrait
+- Animate particles into formation and transform them into a heart
+- Record a WebM video preview and download it
+- All image processing and recording happen locally in the browser
+
+## Privacy
+
+The selected image is read by the browser and processed in an in-memory canvas. No image is sent to a server. The generated video is held as a local browser object URL.
+
+## Note
+
+This is a stylized drone-light-art simulation, not a photorealistic face reconstruction or a physically accurate drone simulator. The portrait likeness depends on the source image, lighting and framing.
