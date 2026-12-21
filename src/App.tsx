@@ -75,18 +75,38 @@ function App() {
     const cellH = drawH / rows
     const left = (W - drawW) / 2
     const top = 322 - drawH / 2
-    const drones: Drone[] = []
+    const luminanceMap = new Float32Array(cols * rows)
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = (y * cols + x) * 4
-        const luminance = (pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722) / 255
-        // Slight deterministic thinning follows shadow areas and preserves facial
-        // structure while preventing a solid, uniformly filled pixel rectangle.
-        const edge = Math.abs(luminance - .5)
-        const keep = .43 + edge * .3
-        if (((x * 17 + y * 31) % 100) / 100 > keep) continue
-        const px = left + (x + .5 + (Math.random() - .5) * .34) * cellW
-        const py = top + (y + .5 + (Math.random() - .5) * .34) * cellH
+        luminanceMap[y * cols + x] = (pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722) / 255
+      }
+    }
+    const drones: Drone[] = []
+    for (let y = 2; y < rows - 2; y++) {
+      for (let x = 2; x < cols - 2; x++) {
+        const nx = (x / (cols - 1) - .5) / .49
+        const ny = (y / (rows - 1) - .5) / .49
+        // A soft oval head boundary removes the rectangular photo frame.
+        const oval = nx * nx + ny * ny
+        if (oval > 1.04) continue
+        const at = (xx: number, yy: number) => luminanceMap[yy * cols + xx]
+        const gx = Math.abs(at(x + 1, y) - at(x - 1, y)) + Math.abs(at(x + 2, y) - at(x - 2, y)) * .5
+        const gy = Math.abs(at(x, y + 1) - at(x, y - 1)) + Math.abs(at(x, y + 2) - at(x, y - 2)) * .5
+        const gradient = Math.hypot(gx, gy)
+        const lum = at(x, y)
+        const localMean = (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4
+        const featureContrast = Math.abs(lum - localMean)
+        // Place lights on visible contours and high-contrast facial features,
+        // not at every pixel in the rectangular source crop.
+        const edge = gradient > .115
+        const feature = featureContrast > .105 && (lum < .42 || lum > .78)
+        const hairline = oval < .9 && gradient > .075 && lum < .58
+        if (!edge && !feature && !hairline) continue
+        // Stable thinning keeps real gaps between individual drone lights.
+        if ((x * 13 + y * 29) % 7 === 0) continue
+        const px = left + (x + .5 + (Math.random() - .5) * .22) * cellW
+        const py = top + (y + .5 + (Math.random() - .5) * .22) * cellH
         const t = Math.random() * Math.PI * 2
         const hx = 16 * Math.pow(Math.sin(t), 3)
         const hy = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)
@@ -96,7 +116,7 @@ function App() {
           heartX: 640 + hx * 13, heartY: 280 - hy * 13,
           size: 1.15 + Math.random() * .45,
           phase: Math.random() * Math.PI * 2,
-          brightness: .66 + luminance * .32,
+          brightness: .72 + Math.min(.25, gradient + featureContrast),
         })
       }
     }
