@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
 const RAMP = '  ..,:;irsXA253hMHGS#9B&@'
-type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean; zoom: number; focusY: number }
+type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean; zoom: number; focusX: number; focusY: number }
 type StoryPreset = 'portrait' | 'propose' | 'hug' | 'heartbreak' | 'cry' | 'celebrate'
 type Character = { url: string; name: string }
 type VideoResult = { url: string; name: string }
@@ -37,7 +37,7 @@ function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
       else cropHeight = image.width / targetAspect
       cropWidth /= opts.zoom
       cropHeight /= opts.zoom
-      const sourceX = (image.width - cropWidth) / 2
+      const sourceX = (image.width - cropWidth) * (opts.focusX / 100)
       const sourceY = (image.height - cropHeight) * (opts.focusY / 100)
       ctx.drawImage(image, sourceX, sourceY, cropWidth, cropHeight, 0, 0, width, height)
       const pixels = ctx.getImageData(0, 0, width, height).data
@@ -80,7 +80,7 @@ function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
 function App() {
   const [characters, setCharacters] = useState<Character[]>([])
   const [ascii, setAscii] = useState<string[]>([])
-  const [settings, setSettings] = useState<RenderSettings>({ columns: 176, contrast: 1.35, brightness: 0, invert: false, zoom: 1.65, focusY: 46 })
+  const [settings, setSettings] = useState<RenderSettings>({ columns: 176, contrast: 1.35, brightness: 0, invert: false, zoom: 1.65, focusX: 50, focusY: 46 })
   const [story, setStory] = useState<StoryPreset>('portrait')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Add one or two photos to begin')
@@ -275,6 +275,10 @@ function App() {
             <div className="control-title"><label htmlFor="zoom">PORTRAIT ZOOM</label><output>{settings.zoom.toFixed(1)}×</output></div>
             <input id="zoom" type="range" min="1" max="3" step="0.05" value={settings.zoom} onChange={event => { setSettings(s => ({ ...s, zoom: Number(event.target.value) })); setVideo(null) }} />
             <div className="range-labels"><span>FULL PHOTO</span><span>EYE / FACE DETAIL</span></div>
+          </div>
+          <div className="control-group compact-control">
+            <div className="control-title"><label htmlFor="focus-x">HORIZONTAL FRAMING</label><output>{settings.focusX}%</output></div>
+            <input id="focus-x" type="range" min="0" max="100" value={settings.focusX} onChange={event => { setSettings(s => ({ ...s, focusX: Number(event.target.value) })); setVideo(null) }} />
           </div>
           <div className="control-group compact-control">
             <div className="control-title"><label htmlFor="focus">VERTICAL FRAMING</label><output>{settings.focusY}%</output></div>
