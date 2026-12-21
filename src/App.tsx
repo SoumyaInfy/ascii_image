@@ -69,6 +69,7 @@ function App() {
 
   const handleFile = (file: File | undefined, index: number) => {
     if (!file) return
+    if (index === 1 && !characters[0]) { setMessage('Add Character 01 before adding Character 02'); return }
     if (!file.type.startsWith('image/')) { setMessage('Please choose an image file'); return }
     if (file.size > 15 * 1024 * 1024) { setMessage('Image must be smaller than 15 MB'); return }
     const url = URL.createObjectURL(file)
