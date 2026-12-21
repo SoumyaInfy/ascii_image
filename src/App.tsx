@@ -164,13 +164,18 @@ function App() {
       setMessage('Your private video is ready to preview.')
     }
     recorder.start()
-    const begin = performance.now()
-    const capture = () => {
-      const elapsed = performance.now() - begin
-      if (elapsed < 10000) requestAnimationFrame(capture)
+    // Record a complete sequence: lights gather, portrait settles, then becomes a heart.
+    pointsRef.current.forEach(point => { point.x = Math.random() * 1280; point.y = Math.random() * 720 })
+    setScene('forming')
+    const started = performance.now()
+    const sequence = () => {
+      const elapsed = performance.now() - started
+      if (elapsed > 5200 && modeRef.current !== 'portrait') setScene('portrait')
+      if (elapsed > 7600 && modeRef.current !== 'heart') setScene('heart')
+      if (elapsed < 11500) requestAnimationFrame(sequence)
       else recorder.stop()
     }
-    capture()
+    sequence()
   }
   const download = () => {
     if (!videoUrl) return
