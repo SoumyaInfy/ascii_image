@@ -198,6 +198,7 @@ function App() {
         const dots = heartRef.current
         drawLights(dots, now, 2)
       } else if (current === 'proposal') {
+        drawLights(heartRef.current, now, 2)
         drawLights(proposalRef.current, now, 1.9)
         // The ring gets its own bright halo so the action reads immediately.
         const ringPulse = 1 + .2 * Math.sin(now / 170)
@@ -223,10 +224,9 @@ function App() {
         changeScene('portrait')
         setMessage('The portrait returns to the night sky.')
       }
-      requestAnimationFrame(draw)
+      rafRef.current = requestAnimationFrame(draw)
     }
-    const raf = requestAnimationFrame(draw)
-    rafRef.current = raf
+    rafRef.current = requestAnimationFrame(draw)
     return () => { alive = false; cancelAnimationFrame(rafRef.current) }
   }, [])
 
