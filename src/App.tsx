@@ -23,7 +23,7 @@ function App() {
   const [soundOn, setSoundOn] = useState(false)
   const chapter = chapters[Math.max(0, chapterIndex)]
   const stars = useMemo(() => Array.from({ length: 42 }, (_, i) => ({ left: (i * 37 + 11) % 97, top: (i * 61 + 7) % 76, delay: (i % 9) * -0.7, size: i % 7 === 0 ? 3 : 1.5 })), [])
-  const begin = () => setChapterIndex(0)
+  const begin = () => { setShowBottle(false); setChapterIndex(0) }
   const next = () => { setShowBottle(false); setChapterIndex(current => Math.min(chapters.length - 1, current + 1)) }
   const previous = () => { setShowBottle(false); setChapterIndex(current => Math.max(0, current - 1)) }
   const toggleStar = (index: number) => setOpenedStars(current => current.includes(index) ? current.filter(item => item !== index) : [...current, index])
@@ -66,7 +66,7 @@ function App() {
           <p className="overline"><span /> AN INTERACTIVE SHORT STORY</p>
           <h1>Some moments<br />never happened.<br /><em>Yet somehow,</em><br /><em>they feel like memories.</em></h1>
           <p className="intro-copy">A little journey through places that exist only in the in-between.<br />No destination. No hurry. Just follow the light.</p>
-          <button className="begin-button" onClick={() => { begin(); playTone() }}>BEGIN THE JOURNEY <span>↗</span></button>
+          <button type="button" className="begin-button" onClick={begin}>BEGIN THE JOURNEY <span>↗</span></button>
           <div className="intro-horizon"><div className="distant-mountains" /><div className="rail-line" /></div>
           <p className="bottom-note">BEST EXPERIENCED SLOWLY <span>✳</span></p>
         </section>
