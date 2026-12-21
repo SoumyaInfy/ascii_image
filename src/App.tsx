@@ -128,6 +128,7 @@ function App() {
     canvas.width = W
     canvas.height = H
     let alive = true
+    let animationFrameId = 0
     const stars = Array.from({ length: 190 }, () => ({
       x: Math.random() * W, y: Math.random() * H,
       r: Math.random() * .85 + .25, alpha: Math.random() * .42 + .12,
@@ -224,10 +225,10 @@ function App() {
         changeScene('portrait')
         setMessage('The portrait returns to the night sky.')
       }
-      rafRef.current = requestAnimationFrame(draw)
+      animationFrameId = requestAnimationFrame(draw)
     }
-    rafRef.current = requestAnimationFrame(draw)
-    return () => { alive = false; cancelAnimationFrame(rafRef.current) }
+    animationFrameId = requestAnimationFrame(draw)
+    return () => { alive = false; cancelAnimationFrame(animationFrameId) }
   }, [])
 
   useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl) }, [videoUrl])
