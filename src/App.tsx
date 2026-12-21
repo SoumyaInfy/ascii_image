@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
 const RAMP = '  ..,:;irsXA253hMHGS#9B&@'
-type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean }
+type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean; zoom: number; focusY: number }
 type StoryPreset = 'portrait' | 'propose' | 'hug' | 'heartbreak' | 'cry' | 'celebrate'
 type Character = { url: string; name: string }
 type VideoResult = { url: string; name: string }
@@ -28,7 +28,18 @@ function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
       canvas.height = height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) { reject(new Error('Canvas is unavailable')); return }
-      ctx.drawImage(image, 0, 0, width, height)
+      // Crop to a portrait detail window before sampling. The user can adjust zoom and vertical focus.
+      const sourceAspect = image.width / image.height
+      const targetAspect = width / height
+      let cropWidth = image.width
+      let cropHeight = image.height
+      if (sourceAspect > targetAspect) cropWidth = image.height * targetAspect
+      else cropHeight = image.width / targetAspect
+      cropWidth /= opts.zoom
+      cropHeight /= opts.zoom
+      const sourceX = (image.width - cropWidth) / 2
+      const sourceY = (image.height - cropHeight) * (opts.focusY / 100)
+      ctx.drawImage(image, sourceX, sourceY, cropWidth, cropHeight, 0, 0, width, height)
       const pixels = ctx.getImageData(0, 0, width, height).data
       const luminance = new Float32Array(width * height)
       const histogram = new Uint32Array(256)
@@ -69,7 +80,7 @@ function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
 function App() {
   const [characters, setCharacters] = useState<Character[]>([])
   const [ascii, setAscii] = useState<string[]>([])
-  const [settings, setSettings] = useState<RenderSettings>({ columns: 144, contrast: 1.3, brightness: 0, invert: false })
+  const [settings, setSettings] = useState<RenderSettings>({ columns: 176, contrast: 1.35, brightness: 0, invert: false, zoom: 1.65, focusY: 46 })
   const [story, setStory] = useState<StoryPreset>('portrait')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Add one or two photos to begin')
@@ -259,6 +270,15 @@ function App() {
             <div className="control-title"><label htmlFor="density">FACE DETAIL</label><output>{settings.columns} cols</output></div>
             <input id="density" type="range" min="72" max="200" value={settings.columns} onChange={event => { setSettings(s => ({ ...s, columns: Number(event.target.value) })); setVideo(null) }} />
             <div className="range-labels"><span>SMOOTHER</span><span>MORE FACIAL DETAIL</span></div>
+          </div>
+          <div className="control-group compact-control">
+            <div className="control-title"><label htmlFor="zoom">PORTRAIT ZOOM</label><output>{settings.zoom.toFixed(1)}×</output></div>
+            <input id="zoom" type="range" min="1" max="3" step="0.05" value={settings.zoom} onChange={event => { setSettings(s => ({ ...s, zoom: Number(event.target.value) })); setVideo(null) }} />
+            <div className="range-labels"><span>FULL PHOTO</span><span>EYE / FACE DETAIL</span></div>
+          </div>
+          <div className="control-group compact-control">
+            <div className="control-title"><label htmlFor="focus">VERTICAL FRAMING</label><output>{settings.focusY}%</output></div>
+            <input id="focus" type="range" min="0" max="100" value={settings.focusY} onChange={event => { setSettings(s => ({ ...s, focusY: Number(event.target.value) })); setVideo(null) }} />
           </div>
           <div className="control-group compact-control">
             <div className="control-title"><label htmlFor="contrast">FACIAL CONTRAST</label><output>{settings.contrast.toFixed(2)}×</output></div>
