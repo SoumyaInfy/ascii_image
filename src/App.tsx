@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import './App.css'
 
 type Drone = { x: number; y: number; portraitX: number; portraitY: number; heartX: number; heartY: number; size: number; phase: number; brightness: number }
 type Dot = { x: number; y: number }
 type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'proposal'
+
+const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
+const VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+
+function pointInPolygon(x: number, y: number, polygon: Array<{ x: number; y: number }>) {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j]
+    const intersects = ((a.y > y) !== (b.y > y)) && (x < ((b.x - a.x) * (y - a.y)) / ((b.y - a.y) || 1e-8) + a.x)
+    if (intersects) inside = !inside
+  }
+  return inside
+}
 
 const W = 1280
 const H = 720
@@ -30,6 +44,7 @@ function App() {
   const dronesRef = useRef<Drone[]>([])
   const heartRef = useRef<Dot[]>([])
   const proposalRef = useRef<Dot[]>([])
+  const faceLandmarkerRef = useRef<FaceLandmarker | null>(null)
   const sceneRef = useRef<Scene>('idle')
   const startRef = useRef(0)
   const [photoName, setPhotoName] = useState('')
@@ -46,67 +61,87 @@ function App() {
     startRef.current = performance.now()
   }
 
-  const buildPortrait = (image: HTMLImageElement) => {
+  const getFaceLandmarker = async () => {
+    if (faceLandmarkerRef.current) return faceLandmarkerRef.current
+    const vision = await FilesetResolver.forVisionTasks(VISION_WASM)
+    const landmarker = await FaceLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      numFaces: 1,
+    })
+    faceLandmarkerRef.current = landmarker
+    return landmarker
+  }
+
+  const buildPortrait = (image: HTMLImageElement, landmarker: FaceLandmarker) => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas) return false
+    const face = landmarker.detect(image).faceLandmarks?.[0]
+    if (!face?.length) return false
+
+    // Face oval landmarks, ordered around the jaw, temples and forehead.
+    const ovalIds = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+    const raw = ovalIds.map(index => face[index]).filter(Boolean).map(p => ({ x: p.x, y: p.y }))
+    if (raw.length < 30) return false
+    const center = raw.reduce((acc, p) => ({ x: acc.x + p.x / raw.length, y: acc.y + p.y / raw.length }), { x: 0, y: 0 })
+    // Expand above the forehead to retain the hairstyle, and slightly around
+    // the jaw. The phone/hand outside the face mesh is intentionally excluded.
+    const polygon = raw.map(p => ({
+      x: Math.max(0, Math.min(1, center.x + (p.x - center.x) * 1.17)),
+      y: Math.max(0, Math.min(1, center.y + (p.y - center.y) * (p.y < center.y ? 1.30 : 1.12) - (p.y < center.y ? .025 : 0))),
+    }))
+    const minX = Math.max(0, Math.min(...polygon.map(p => p.x)))
+    const maxX = Math.min(1, Math.max(...polygon.map(p => p.x)))
+    const minY = Math.max(0, Math.min(...polygon.map(p => p.y)))
+    const maxY = Math.min(1, Math.max(...polygon.map(p => p.y)))
+    const cropW = (maxX - minX) * image.naturalWidth
+    const cropH = (maxY - minY) * image.naturalHeight
+    if (cropW < 40 || cropH < 40) return false
+
     canvas.width = W
     canvas.height = H
     const sample = document.createElement('canvas')
-    const portrait = image.naturalHeight > image.naturalWidth * 1.08
-    const sx = portrait ? image.naturalWidth * .06 : 0
-    const sy = portrait ? image.naturalHeight * .025 : 0
-    const sw = portrait ? image.naturalWidth * .88 : image.naturalWidth
-    const sh = portrait ? image.naturalHeight * .72 : image.naturalHeight
-    const aspect = sw / sh
-    const boxW = 340
-    const boxH = 420
+    const boxW = 430, boxH = 500
+    const aspect = cropW / cropH
     const drawW = aspect > boxW / boxH ? boxW : boxH * aspect
     const drawH = aspect > boxW / boxH ? boxW / aspect : boxH
-    // A sparse sampling grid gives each drone its own dark space.
-    const cols = Math.max(38, Math.round(drawW / 7))
-    const rows = Math.max(44, Math.round(drawH / 7))
+    const cols = Math.max(100, Math.round(drawW / 3.4))
+    const rows = Math.max(110, Math.round(drawH / 3.4))
     sample.width = cols
     sample.height = rows
     const ctx = sample.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return
-    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, cols, rows)
+    if (!ctx) return false
+    ctx.drawImage(image, minX * image.naturalWidth, minY * image.naturalHeight, cropW, cropH, 0, 0, cols, rows)
     const pixels = ctx.getImageData(0, 0, cols, rows).data
+    const left = (W - drawW) / 2
+    const top = 315 - drawH / 2
     const cellW = drawW / cols
     const cellH = drawH / rows
-    const left = (W - drawW) / 2
-    const top = 322 - drawH / 2
-    const luminanceMap = new Float32Array(cols * rows)
+    const drones: Drone[] = []
+    const gray = new Float32Array(cols * rows)
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = (y * cols + x) * 4
-        luminanceMap[y * cols + x] = (pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722) / 255
+        gray[y * cols + x] = (pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722) / 255
       }
     }
-    const drones: Drone[] = []
     for (let y = 2; y < rows - 2; y++) {
       for (let x = 2; x < cols - 2; x++) {
-        const nx = (x / (cols - 1) - .5) / .49
-        const ny = (y / (rows - 1) - .5) / .49
-        // A soft oval head boundary removes the rectangular photo frame.
-        const oval = nx * nx + ny * ny
-        if (oval > 1.04) continue
-        const at = (xx: number, yy: number) => luminanceMap[yy * cols + xx]
-        const gx = Math.abs(at(x + 1, y) - at(x - 1, y)) + Math.abs(at(x + 2, y) - at(x - 2, y)) * .5
-        const gy = Math.abs(at(x, y + 1) - at(x, y - 1)) + Math.abs(at(x, y + 2) - at(x, y - 2)) * .5
-        const gradient = Math.hypot(gx, gy)
-        const lum = at(x, y)
-        const localMean = (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4
-        const featureContrast = Math.abs(lum - localMean)
-        // Place lights on visible contours and high-contrast facial features,
-        // not at every pixel in the rectangular source crop.
-        const edge = gradient > .115
-        const feature = featureContrast > .105 && (lum < .42 || lum > .78)
-        const hairline = oval < .9 && gradient > .075 && lum < .58
-        if (!edge && !feature && !hairline) continue
-        // Stable thinning keeps real gaps between individual drone lights.
-        if ((x * 13 + y * 29) % 7 === 0) continue
-        const px = left + (x + .5 + (Math.random() - .5) * .22) * cellW
-        const py = top + (y + .5 + (Math.random() - .5) * .22) * cellH
+        const imageX = minX + (x / cols) * (maxX - minX)
+        const imageY = minY + (y / rows) * (maxY - minY)
+        if (!pointInPolygon(imageX, imageY, polygon)) continue
+        const at = (xx: number, yy: number) => gray[yy * cols + xx]
+        const gx = Math.abs(at(x + 1, y) - at(x - 1, y))
+        const gy = Math.abs(at(x, y + 1) - at(x, y - 1))
+        const contrast = Math.abs(at(x, y) - (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4)
+        const detail = Math.hypot(gx, gy)
+        // Sparse interior scaffold plus denser points on facial features and edges.
+        const scaffold = (x % 4 === 0 && y % 4 === 0)
+        if (!scaffold && detail < .055 && contrast < .075) continue
+        if (scaffold && ((x * 19 + y * 23) % 5 === 0)) continue
+        const brightness = .70 + Math.min(.28, detail * 1.8 + contrast)
+        const px = left + (x + .5) * cellW
+        const py = top + (y + .5) * cellH
         const t = Math.random() * Math.PI * 2
         const hx = 16 * Math.pow(Math.sin(t), 3)
         const hy = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)
@@ -114,31 +149,31 @@ function App() {
           x: Math.random() * W, y: Math.random() * H,
           portraitX: px, portraitY: py,
           heartX: 640 + hx * 13, heartY: 280 - hy * 13,
-          size: 1.15 + Math.random() * .45,
+          size: 1.15 + Math.random() * .35,
           phase: Math.random() * Math.PI * 2,
-          brightness: .72 + Math.min(.25, gradient + featureContrast),
+          brightness,
         })
       }
     }
+    if (drones.length < 350) return false
     dronesRef.current = drones
     heartRef.current = lineDots(Array.from({ length: 121 }, (_, i) => {
       const t = (i / 120) * Math.PI * 2
-      return [640 + 185 * 16 * Math.pow(Math.sin(t), 3) / 16, 280 - 185 * (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) / 16] as [number, number]
+      return [640 + 185 * Math.pow(Math.sin(t), 3), 280 - 13 * 13 * Math.cos(t) + 5 * 13 * Math.cos(2*t) + 2 * 13 * Math.cos(3*t) + 13 * Math.cos(4*t)] as [number, number]
     }), 8)
-    // A deliberately composed, readable proposal silhouette made from separate
-    // drone formations: kneeling person at left, standing person at right, ring above.
     const proposalLines: [number, number][][] = [
-      [[555, 455], [548, 470], [548, 495], [560, 515], [582, 525], [610, 525]], // kneeling head/body
-      [[548, 495], [525, 515], [510, 545], [535, 558], [575, 558]], // bent leg
-      [[560, 515], [580, 542], [615, 548], [642, 548]], // forward leg
-      [[570, 482], [595, 468], [620, 475], [638, 492]], // raised arm
-      [[638, 492], [652, 477]], // ring hand
-      [[735, 445], [735, 470], [735, 500], [735, 535], [735, 570]], // standing body
-      [[735, 570], [715, 600], [710, 635]], // left leg
-      [[735, 570], [755, 600], [762, 635]], // right leg
-      [[735, 495], [710, 520], [690, 540]], // arm reaching toward proposer
+      [[555, 455], [548, 470], [548, 495], [560, 515], [582, 525], [610, 525]],
+      [[548, 495], [525, 515], [510, 545], [535, 558], [575, 558]],
+      [[560, 515], [580, 542], [615, 548], [642, 548]],
+      [[570, 482], [595, 468], [620, 475], [638, 492]],
+      [[638, 492], [652, 477]],
+      [[735, 445], [735, 470], [735, 500], [735, 535], [735, 570]],
+      [[735, 570], [715, 600], [710, 635]],
+      [[735, 570], [755, 600], [762, 635]],
+      [[735, 495], [710, 520], [690, 540]],
     ]
     proposalRef.current = proposalLines.flatMap(points => lineDots(points, 8))
+    return true
   }
 
   useEffect(() => {
@@ -259,15 +294,28 @@ function App() {
     if (file.size > 12 * 1024 * 1024) { setMessage('Choose an image under 12 MB.'); return }
     const url = URL.createObjectURL(file)
     const image = new Image()
-    image.onload = () => {
-      buildPortrait(image)
-      setPhotoName(file.name)
-      setReady(true)
-      setVideoUrl('')
-      setShowPreview(false)
-      changeScene('forming')
-      setMessage('Individual drones are taking their positions…')
-      URL.revokeObjectURL(url)
+    image.onload = async () => {
+      try {
+        setMessage('Finding the face and mapping its features…')
+        const landmarker = await getFaceLandmarker()
+        const built = buildPortrait(image, landmarker)
+        if (!built) {
+          setMessage('I could not find a clear face in this photograph. Try a front-facing or slightly turned portrait with the face unobstructed.')
+          URL.revokeObjectURL(url)
+          return
+        }
+        setPhotoName(file.name)
+        setReady(true)
+        setVideoUrl('')
+        setShowPreview(false)
+        changeScene('forming')
+        setMessage('Face landmarks found. Individual drones are taking their positions…')
+      } catch (error) {
+        console.error('Face landmark setup failed:', error)
+        setMessage('Face detection could not start. Check your internet connection and try again.')
+      } finally {
+        URL.revokeObjectURL(url)
+      }
     }
     image.onerror = () => { URL.revokeObjectURL(url); setMessage('Could not read that image. Try another one.') }
     image.src = url
