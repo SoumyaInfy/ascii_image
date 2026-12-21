@@ -55,6 +55,8 @@ function App() {
   const hisFaceRef = useRef<Dot[]>([])
   const audioRef = useRef<AudioContext | null>(null)
   const soundEnabledRef = useRef(true)
+  const lastRocketCycleRef = useRef(-1)
+  const lastBurstCycleRef = useRef(-1)
   const faceLandmarkerRef = useRef<FaceLandmarker | null>(null)
   const sceneRef = useRef<Scene>('idle')
   const startRef = useRef(0)
@@ -322,13 +324,16 @@ function App() {
     const fireworks = (time: number) => {
       // Two rockets per cycle: a visible rising trail followed by a wide,
       // multi-ring burst with falling gold/white sparks.
+      const cycleIndex = Math.floor(time / 5600)
       const cycle = time % 5600
       const launchAt = 900
       const launchDuration = 1050
       const burstAt = launchAt + launchDuration
       const burstDuration = 1900
-      const cx = 240 + (Math.floor(time / 5600) * 373) % 800
-      const cy = 115 + (Math.floor(time / 5600) * 71) % 115
+      const cx = 240 + (cycleIndex * 373) % 800
+      const cy = 115 + (cycleIndex * 71) % 115
+      if (cycle >= launchAt && cycle < launchAt + 90 && lastRocketCycleRef.current !== cycleIndex) { lastRocketCycleRef.current = cycleIndex; playRocketSound() }
+      if (cycle >= burstAt && cycle < burstAt + 90 && lastBurstCycleRef.current !== cycleIndex) { lastBurstCycleRef.current = cycleIndex; playBurstSound() }
       if (cycle >= launchAt && cycle < burstAt) {
         const p = (cycle-launchAt)/launchDuration
         const x = cx + Math.sin(p*2.2)*24
@@ -436,6 +441,8 @@ function App() {
     if (!file) return
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setMessage('Please choose a JPG, PNG or WebP image.'); return }
     if (file.size > 12 * 1024 * 1024) { setMessage('Choose an image under 12 MB.'); return }
+    const audio = getAudio()
+    if (audio) void audio.resume()
     const url = URL.createObjectURL(file)
     const image = new Image()
     image.onload = async () => {
