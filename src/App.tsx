@@ -80,7 +80,7 @@ function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
 function App() {
   const [characters, setCharacters] = useState<Character[]>([])
   const [ascii, setAscii] = useState<string[]>([])
-  const [settings, setSettings] = useState<RenderSettings>({ columns: 176, contrast: 1.35, brightness: 0, invert: false, zoom: 1.65, focusX: 50, focusY: 46 })
+  const [settings, setSettings] = useState<RenderSettings>({ columns: 176, contrast: 1.35, brightness: 0, invert: false, zoom: 1.15, focusX: 50, focusY: 46 })
   const [story, setStory] = useState<StoryPreset>('portrait')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Add one or two photos to begin')
