@@ -2,21 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
 const RAMP = '  .,:;irsXA253hMHGS#9B&@'
-type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean; color: boolean }
+type RenderSettings = { columns: number; contrast: number; brightness: number; invert: boolean }
+type StoryPreset = 'portrait' | 'propose' | 'hug' | 'heartbreak' | 'cry' | 'celebrate'
+type Character = { url: string; name: string; ascii: string }
 
-function App() {
-  const [imageUrl, setImageUrl] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [ascii, setAscii] = useState('')
-  const [settings, setSettings] = useState<RenderSettings>({ columns: 112, contrast: 1.15, brightness: 0, invert: false, color: false })
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('Upload a photo to begin')
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+const STORIES: { id: StoryPreset; label: string; symbol: string; description: string }[] = [
+  { id: 'portrait', label: 'Solo portrait', symbol: '◉', description: 'A cinematic ASCII portrait' },
+  { id: 'propose', label: 'The proposal', symbol: '♡', description: 'A little moment, a big question' },
+  { id: 'hug', label: 'A warm hug', symbol: '↔', description: 'Two portraits drawn closer' },
+  { id: 'heartbreak', label: 'Heartbreak', symbol: '⋆', description: 'A little space between two hearts' },
+  { id: 'cry', label: 'A few tears', symbol: '⋱', description: 'A quiet, rainy moment' },
+  { id: 'celebrate', label: 'Celebrate', symbol: '✳', description: 'A little joy, everywhere' },
+]
 
-  useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl) }, [imageUrl])
-
-  const renderAscii = (url: string, opts: RenderSettings) => {
+function imageToAscii(url: string, opts: RenderSettings): Promise<string> {
+  return new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => {
       const width = opts.columns
@@ -25,7 +25,7 @@ function App() {
       canvas.width = width
       canvas.height = height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
+      if (!ctx) { reject(new Error('Canvas is unavailable')); return }
       ctx.drawImage(image, 0, 0, width, height)
       const pixels = ctx.getImageData(0, 0, width, height).data
       let output = ''
@@ -39,138 +39,223 @@ function App() {
         }
         output += '\n'
       }
-      setAscii(output)
-      setMessage('Your image is ready')
+      resolve(output)
     }
-    image.onerror = () => setMessage('Could not read that image. Try another file.')
+    image.onerror = () => reject(new Error('Could not read that image'))
     image.src = url
-  }
+  })
+}
 
-  useEffect(() => { if (imageUrl) renderAscii(imageUrl, settings) }, [imageUrl, settings])
+function App() {
+  const [characters, setCharacters] = useState<Character[]>([])
+  const [ascii, setAscii] = useState<string[]>([])
+  const [settings, setSettings] = useState<RenderSettings>({ columns: 84, contrast: 1.15, brightness: 0, invert: false })
+  const [story, setStory] = useState<StoryPreset>('portrait')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('Add one or two photos to begin')
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const inputRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
 
-  const handleFile = (file?: File) => {
+  useEffect(() => () => { characters.forEach(character => URL.revokeObjectURL(character.url)) }, [characters])
+
+  useEffect(() => {
+    let active = true
+    if (!characters.length) { setAscii([]); return }
+    Promise.all(characters.map(character => imageToAscii(character.url, settings)))
+      .then(results => { if (active) { setAscii(results); setMessage('Portraits rendered from your photos') } })
+      .catch(() => { if (active) setMessage('Could not render that image. Try another file.') })
+    return () => { active = false }
+  }, [characters, settings])
+
+  const handleFile = (file: File | undefined, index: number) => {
     if (!file) return
     if (!file.type.startsWith('image/')) { setMessage('Please choose an image file'); return }
     if (file.size > 15 * 1024 * 1024) { setMessage('Image must be smaller than 15 MB'); return }
-    setFileName(file.name)
-    setImageUrl(URL.createObjectURL(file))
+    const url = URL.createObjectURL(file)
+    setCharacters(current => {
+      const next = [...current]
+      const previous = next[index]
+      if (previous) URL.revokeObjectURL(previous.url)
+      next[index] = { url, name: file.name, ascii: '' }
+      return next.slice(0, Math.max(current.length, index + 1))
+    })
+    setStory(index === 1 ? 'propose' : story)
+    setMessage('Rendering your photo…')
   }
 
   const downloadText = () => {
-    const blob = new Blob([ascii], { type: 'text/plain;charset=utf-8' })
+    if (!ascii.length) return
+    const text = ascii.map((portrait, index) => `CHARACTER ${index + 1}\n\n${portrait}`).join('\n\n')
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'ascii-art.txt'
+    link.href = url
+    link.download = 'ascii-tales.txt'
     link.click()
-    URL.revokeObjectURL(link.href)
+    URL.revokeObjectURL(url)
   }
 
-  const downloadVideo = async () => {
+  const drawStoryFrame = (ctx: CanvasRenderingContext2D, frame: number, portraits: string[], preset: StoryPreset) => {
+    const width = ctx.canvas.width
+    const height = ctx.canvas.height
+    ctx.fillStyle = '#080b09'
+    ctx.fillRect(0, 0, width, height)
+    ctx.fillStyle = '#b7ff5a'
+    ctx.font = '500 18px monospace'
+    ctx.fillText('ASCII TALES  /  ' + (STORIES.find(item => item.id === preset)?.label.toUpperCase() ?? 'YOUR STORY'), 72, 66)
+    ctx.fillStyle = '#72816f'
+    ctx.font = '12px monospace'
+    ctx.fillText('A MOMENT, MADE OF CHARACTERS', 72, 91)
+
+    const count = portraits.length
+    const gap = count === 2 ? (preset === 'hug' ? 16 : preset === 'heartbreak' ? 170 : 72) : 0
+    const blockWidth = count === 2 ? 520 : 820
+    const startX = count === 2 ? (width - (blockWidth * 2 + gap)) / 2 : (width - blockWidth) / 2
+    const pulse = Math.sin(frame / 8) * 3
+    portraits.forEach((portrait, index) => {
+      const lines = portrait.split('\n').filter(Boolean)
+      const x = count === 2 ? startX + index * (blockWidth + gap) + (index === 0 ? -pulse : pulse) : startX
+      ctx.font = '8px "Courier New", monospace'
+      lines.slice(0, 62).forEach((line, row) => {
+        ctx.fillStyle = row % 7 === Math.floor(frame / 6) % 7 ? '#e5ffbd' : '#a9c28d'
+        ctx.fillText(line, x, 150 + row * 9)
+      })
+    })
+
+    const center = width / 2
+    ctx.textAlign = 'center'
+    if (preset === 'propose') {
+      ctx.font = '54px serif'
+      ctx.fillStyle = '#ffcb78'
+      ctx.fillText('♡', center, 570 + Math.sin(frame / 5) * 9)
+      ctx.font = '16px monospace'
+      ctx.fillStyle = '#f0d7b4'
+      ctx.fillText('WILL YOU?', center, 620)
+    } else if (preset === 'hug') {
+      ctx.font = '42px serif'
+      ctx.fillStyle = '#ff9bb2'
+      ctx.fillText('♥', center, 590 + Math.sin(frame / 5) * 5)
+    } else if (preset === 'heartbreak') {
+      ctx.font = '48px serif'
+      ctx.fillStyle = '#a9b5c8'
+      ctx.fillText('♡', center, 590)
+      ctx.font = '15px monospace'
+      ctx.fillText('SOME DISTANCE, SOME MEMORIES', center, 630)
+    } else if (preset === 'cry') {
+      ctx.font = '26px serif'
+      ctx.fillStyle = '#80caff'
+      for (let i = 0; i < 9; i++) ctx.fillText('·', 160 + i * 120, 180 + ((frame * 7 + i * 43) % 400))
+    } else if (preset === 'celebrate') {
+      const symbols = ['✳', '✦', '·', '✧', '＋']
+      ctx.font = '28px serif'
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = i % 2 ? '#b7ff5a' : '#ffcb78'
+        ctx.fillText(symbols[i % symbols.length], 90 + ((i * 193 + frame * (i % 3 + 1)) % 1100), 140 + ((i * 71 + frame * 4) % 520))
+      }
+    }
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#667363'
+    ctx.font = '12px monospace'
+    ctx.fillText('CREATED FROM YOUR ORIGINAL PHOTO PIXELS', 72, height - 46)
+  }
+
+  const downloadVideo = () => {
     const canvas = canvasRef.current
-    if (!canvas || !ascii) return
+    if (!canvas || !ascii.length || !('MediaRecorder' in window)) {
+      setMessage('Video recording is not supported in this browser')
+      return
+    }
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     setBusy(true)
-    setMessage('Recording your ASCII video…')
-    const lines = ascii.split('\n').filter(Boolean)
-    const fontSize = 10
+    setMessage('Recording your story…')
     canvas.width = 1280
-    canvas.height = Math.max(720, Math.ceil(lines.length * fontSize * 1.5 + 120))
-    const draw = (frame: number) => {
-      ctx.fillStyle = '#080b0a'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.fillStyle = '#b7ff5a'
-      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace'
-      ctx.fillText('ASCII TALES  /  MADE FROM YOUR PHOTO', 42, 42)
-      ctx.fillStyle = '#a9b5aa'
-      ctx.font = `${fontSize}px "Courier New", monospace`
-      const maxLines = Math.floor((canvas.height - 100) / 15)
-      lines.slice(0, maxLines).forEach((line, i) => {
-        ctx.fillStyle = i % 9 === Math.floor(frame / 5) % 9 ? '#e5ffbd' : '#a9c28d'
-        ctx.fillText(line, 42, 82 + i * 15)
-      })
-      ctx.fillStyle = '#657264'
-      ctx.font = '11px ui-monospace, monospace'
-      ctx.fillText('A little story, written in pixels.', 42, canvas.height - 28)
-    }
+    canvas.height = 720
     const stream = canvas.captureStream(24)
     const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
     const recorder = new MediaRecorder(stream, { mimeType: mime })
     const chunks: BlobPart[] = []
     recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+    recorder.onerror = () => { setBusy(false); setMessage('Video export failed. Please try again.') }
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: 'video/webm' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'ascii-tales.webm'
+      link.download = `ascii-tales-${story}.webm`
       link.click()
       URL.revokeObjectURL(url)
       stream.getTracks().forEach(track => track.stop())
       setBusy(false)
-      setMessage('Video exported · WebM format')
+      setMessage('Your story video is ready · WebM')
     }
     recorder.start()
     let frame = 0
     const interval = window.setInterval(() => {
-      draw(frame++)
-      if (frame >= 72) { window.clearInterval(interval); recorder.stop() }
+      drawStoryFrame(ctx, frame++, ascii, story)
+      if (frame >= 144) { window.clearInterval(interval); recorder.stop() }
     }, 1000 / 24)
   }
 
-  const stats = useMemo(() => ascii ? { rows: ascii.split('\n').filter(Boolean).length, chars: ascii.replace(/\n/g, '').length } : null, [ascii])
+  const stats = useMemo(() => ascii.length ? { rows: ascii[0].split('\n').filter(Boolean).length, chars: ascii.reduce((sum, item) => sum + item.replace(/\n/g, '').length, 0) } : null, [ascii])
+  const needsTwo = story !== 'portrait'
+  const canExport = ascii.length > 0 && (!needsTwo || ascii.length > 1)
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark">A</span><span>ASCII<span className="brand-light">TALES</span></span></a>
-        <span className="top-note"><i /> ALL PROCESSING HAPPENS ON YOUR DEVICE</span>
+        <span className="top-note"><i /> PRIVATE BY DESIGN · PROCESSED ON YOUR DEVICE</span>
         <a className="github-link" href="https://github.com/SoumyaInfy/ascii_image" target="_blank" rel="noreferrer">GITHUB ↗</a>
       </header>
 
       <section className="hero">
-        <div className="eyebrow"><span>01</span> YOUR PHOTO, REIMAGINED</div>
-        <h1>Pixels become<br /><em>something personal.</em></h1>
-        <p className="intro">Turn a favourite photo into a living piece of ASCII art.<br />Make it yours, then take it with you as a video.</p>
+        <div className="eyebrow"><span>02</span> GIVE YOUR PIXELS A STORY</div>
+        <h1>Two photos.<br /><em>A thousand little moments.</em></h1>
+        <p className="intro">Bring two portraits together, choose a moment, and turn it into<br />an animated ASCII story you can download and share.</p>
       </section>
 
-      <section className="workspace">
+      <section className="story-layout">
         <aside className="control-panel">
-          <div className="panel-heading"><span>THE STUDIO</span><span className="step-count">01 / 03</span></div>
-          <button className="upload-zone" onClick={() => inputRef.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e.dataTransfer.files[0]) }}>
-            <span className="upload-icon">↑</span>
-            <strong>{fileName || 'Drop your image here'}</strong>
-            <small>or browse files · JPG, PNG, WEBP · max 15 MB</small>
-          </button>
-          <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => handleFile(e.target.files?.[0])} />
-          <div className="control-group">
-            <div className="control-title"><label htmlFor="density">CHARACTER DENSITY</label><output>{settings.columns} cols</output></div>
-            <input id="density" type="range" min="48" max="160" value={settings.columns} onChange={e => setSettings(s => ({ ...s, columns: Number(e.target.value) }))} />
-            <div className="range-labels"><span>LOW DETAIL</span><span>HIGH DETAIL</span></div>
+          <div className="panel-heading"><span>YOUR CHARACTERS</span><span className="step-count">01 / 03</span></div>
+          <div className="character-slots">
+            {[0, 1].map(index => (
+              <div className="character-slot" key={index}>
+                <button className="character-upload" onClick={() => inputRefs[index].current?.click()}>
+                  {characters[index] ? <img src={characters[index].url} alt={`Character ${index + 1} preview`} /> : <span className="slot-plus">＋</span>}
+                  <span className="slot-label">{characters[index] ? `CHARACTER 0${index + 1}` : `ADD CHARACTER 0${index + 1}`}</span>
+                </button>
+                <input ref={inputRefs[index]} type="file" accept="image/*" hidden onChange={event => handleFile(event.target.files?.[0], index)} />
+                <span className="character-name">{characters[index]?.name ?? 'Upload a portrait'}</span>
+              </div>
+            ))}
           </div>
-          <div className="control-group">
-            <div className="control-title"><label htmlFor="contrast">CONTRAST</label><output>{settings.contrast.toFixed(2)}×</output></div>
-            <input id="contrast" type="range" min="0.5" max="2" step="0.05" value={settings.contrast} onChange={e => setSettings(s => ({ ...s, contrast: Number(e.target.value) }))} />
+          <div className="panel-heading story-heading"><span>CHOOSE A MOMENT</span><span className="step-count">02 / 03</span></div>
+          <div className="story-options">
+            {STORIES.map(item => (
+              <button key={item.id} className={story === item.id ? 'story-option active' : 'story-option'} onClick={() => setStory(item.id)}>
+                <span className="story-symbol">{item.symbol}</span><span><strong>{item.label}</strong><small>{item.description}</small></span><span className="option-arrow">↗</span>
+              </button>
+            ))}
           </div>
-          <div className="control-group">
-            <div className="control-title"><label htmlFor="brightness">BRIGHTNESS</label><output>{settings.brightness}</output></div>
-            <input id="brightness" type="range" min="-40" max="40" value={settings.brightness} onChange={e => setSettings(s => ({ ...s, brightness: Number(e.target.value) }))} />
+          <div className="control-group compact-control">
+            <div className="control-title"><label htmlFor="density">ASCII DETAIL</label><output>{settings.columns} cols</output></div>
+            <input id="density" type="range" min="48" max="112" value={settings.columns} onChange={event => setSettings(s => ({ ...s, columns: Number(event.target.value) }))} />
           </div>
-          <label className="toggle-row"><span>INVERT CHARACTERS</span><input type="checkbox" checked={settings.invert} onChange={e => setSettings(s => ({ ...s, invert: e.target.checked }))} /><b /></label>
           <div className="panel-foot"><span className="status-dot" /> {message}</div>
         </aside>
 
         <section className="preview-panel">
-          <div className="preview-toolbar"><div><span className="live-dot" /> LIVE PREVIEW</div><span>{stats ? `${stats.chars.toLocaleString()} CHARACTERS` : 'AWAITING IMAGE'}</span></div>
-          <div className="preview-stage">
-            {ascii ? <pre className={settings.color ? 'ascii-output colored' : 'ascii-output'}>{ascii}</pre> : <div className="empty-state"><div className="empty-glyph">A<span>✳</span></div><strong>Your canvas is waiting.</strong><p>Upload an image to see the transformation.</p></div>}
+          <div className="preview-toolbar"><div><span className="live-dot" /> STORY PREVIEW</div><span>{stats ? `${stats.chars.toLocaleString()} CHARACTERS` : 'AWAITING PORTRAITS'}</span></div>
+          <div className={ascii.length > 1 ? 'story-stage duo' : 'story-stage'}>
+            {ascii.length ? ascii.map((portrait, index) => <pre key={index} className="ascii-output">{portrait}</pre>) : <div className="empty-state"><div className="empty-glyph">A<span>✳</span></div><strong>Your story starts with a photo.</strong><p>Add one or two portraits to see them become ASCII.</p></div>}
+            {ascii.length > 1 && <span className="preview-heart">♡</span>}
           </div>
-          <div className="preview-caption"><span>{stats ? `${stats.rows} ROWS · ${settings.columns} COLUMNS` : 'A NEW WAY TO SEE YOUR PHOTOS'}</span><span>01 — ORIGINAL PIXELS</span></div>
+          <div className="preview-caption"><span>{STORIES.find(item => item.id === story)?.description.toUpperCase()}</span><span>02 — PIXELS IN MOTION</span></div>
           <div className="export-row">
-            <button className="export-secondary" onClick={downloadText} disabled={!ascii}>↓ DOWNLOAD .TXT</button>
-            <button className="export-primary" onClick={downloadVideo} disabled={!ascii || busy}>{busy ? 'RECORDING…' : '↓ EXPORT VIDEO'} <span>↗</span></button>
+            <button className="export-secondary" onClick={downloadText} disabled={!ascii.length}>↓ DOWNLOAD .TXT</button>
+            <button className="export-primary" onClick={downloadVideo} disabled={!canExport || busy}>{busy ? 'RECORDING…' : '↓ DOWNLOAD STORY VIDEO'} <span>↗</span></button>
           </div>
-          <p className="export-hint">Your video is rendered in your browser and saved as a WebM file.</p>
+          <p className="export-hint">{needsTwo && ascii.length < 2 ? 'Add a second portrait to unlock this story.' : 'Exports a 6-second animated WebM video, rendered locally in your browser.'}</p>
         </section>
       </section>
       <footer><span>ASCII TALES <span className="footer-muted">— A SMALL EXPERIMENT IN PIXELS & TYPE</span></span><span>MADE TO BE SHARED <span className="footer-star">✳</span></span></footer>
