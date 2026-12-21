@@ -1,21 +1,24 @@
-# React + TypeScript + Vite
+# ASCII Tales
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Turn a photo into a piece of ASCII art, then export a short video from your browser.
 
-While this project uses React, Vite supports many popular JS frameworks. [See all the supported frameworks](https://vitejs.dev/guide/#scaffolding-your-first-vite-project).
+## Run locally
 
-## Deploy Your Own
-
-Deploy your own Vite project with Vercel.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/vercel/examples/tree/main/framework-boilerplates/vite-react&template=vite-react)
-
-_Live Example: https://vite-react-example.vercel.app_
-
-### Deploying From Your Terminal
-
-You can deploy your new Vite project with a single command from your terminal using [Vercel CLI](https://vercel.com/download):
-
-```shell
-$ vercel
+```bash
+npm install
+npm run dev
 ```
+
+## Current features
+
+- Client-side image upload (JPG, PNG, WebP; up to 15 MB)
+- Canvas pixel sampling converted into a brightness-based character ramp
+- Live controls for character density, contrast, brightness and inversion
+- Export the generated characters as a text file
+- Record a short animated ASCII video in WebM format using the browser's Canvas and MediaRecorder APIs
+
+No image is uploaded to a server. Video recording and image conversion happen locally in your browser.
+
+## Notes
+
+Video export currently uses WebM (supported by modern Chromium-based browsers and other browsers with MediaRecorder WebM support). MP4 export and story-specific character animation are planned for a later iteration.
