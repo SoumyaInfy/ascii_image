@@ -141,7 +141,7 @@ function App() {
       const now = performance.now()
       const current = sceneRef.current
       const elapsed = now - startRef.current
-      const frame = frameRef.current++
+      frameRef.current++
       ctx.fillStyle = '#030711'
       ctx.fillRect(0, 0, 1280, 720)
       // Layered night-sky atmosphere and distant horizon haze.
@@ -164,7 +164,7 @@ function App() {
       fireworks(now / 10)
       const points = pointsRef.current
       const toHeart = current === 'heart' || current === 'proposal'
-      points.forEach((p, i) => {
+      points.forEach((p) => {
         const targetX = toHeart ? p.hx : p.px
         const targetY = toHeart ? p.hy : p.py
         const progress = current === 'forming' ? Math.min(1, elapsed / 2600) : 1
