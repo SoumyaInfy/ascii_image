@@ -196,8 +196,8 @@ function App() {
         gray[y * cols + x] = (pixels[i] * .2126 + pixels[i + 1] * .7152 + pixels[i + 2] * .0722) / 255
       }
     }
-    for (let y = 2; y < rows - 2; y++) {
-      for (let x = 2; x < cols - 2; x++) {
+    for (let y = 3; y < rows - 3; y += 3) {
+      for (let x = 3; x < cols - 3; x += 3) {
         const imageX = minX + (x / cols) * (maxX - minX)
         const imageY = minY + (y / rows) * (maxY - minY)
         if (!pointInPolygon(imageX, imageY, polygon)) continue
@@ -210,10 +210,10 @@ function App() {
         // Sample the actual tonal structure instead of drawing a regular dot grid.
         // Bright skin, eyes, hair highlights and strong edges receive more drones;
         // dark areas stay sparse, preserving shadows and facial separation.
-        const featureScore = luminance * .72 + detail * 1.45 + contrast * .9
-        const threshold = .20 + ((x * 37 + y * 61) % 17) / 100
+        const featureScore = (1 - luminance) * .22 + detail * 2.1 + contrast * 1.45
+        const threshold = .34 + ((x * 37 + y * 61) % 17) / 100
         if (featureScore < threshold) continue
-        const brightness = .42 + Math.min(.56, luminance * .42 + detail * 1.65 + contrast * .9)
+        const brightness = .58 + Math.min(.38, luminance * .18 + detail * 1.8 + contrast * 1.1)
         const px = left + (x + .5) * cellW
         const py = top + (y + .5) * cellH
         const t = Math.random() * Math.PI * 2
@@ -223,7 +223,7 @@ function App() {
           x: Math.random() * W, y: Math.random() * H,
           portraitX: px, portraitY: py,
           heartX: 640 + hx * 13, heartY: 280 - hy * 13,
-          size: .95 + Math.random() * .48,
+          size: 1.05 + Math.random() * .45,
           phase: Math.random() * Math.PI * 2,
           brightness,
         })
