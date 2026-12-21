@@ -1,72 +1,83 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
-type Point = { x: number; y: number; tx: number; ty: number; size: number; phase: number; color: string }
-type Mode = 'idle' | 'forming' | 'portrait'
+type Point = { x: number; y: number; px: number; py: number; hx: number; hy: number; size: number; phase: number; light: number }
+type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'proposal'
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const pointsRef = useRef<Point[]>([])
+  const sceneRef = useRef<Scene>('idle')
   const frameRef = useRef(0)
   const rafRef = useRef(0)
-  const modeRef = useRef<Mode>('idle')
+  const startRef = useRef(0)
   const [photoName, setPhotoName] = useState('')
   const [ready, setReady] = useState(false)
-  const [mode, setMode] = useState<Mode>('idle')
+  const [scene, setScene] = useState<Scene>('idle')
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('Choose a photograph to create your light portrait.')
+  const [message, setMessage] = useState('Choose a photograph to begin the show.')
   const [videoUrl, setVideoUrl] = useState('')
   const [showPreview, setShowPreview] = useState(false)
 
-  const setScene = (next: Mode) => {
-    modeRef.current = next
-    setMode(next)
+  const changeScene = (next: Scene) => {
+    sceneRef.current = next
+    setScene(next)
     frameRef.current = 0
+    startRef.current = performance.now()
   }
 
   const buildPortrait = (image: HTMLImageElement) => {
     const canvas = canvasRef.current
     if (!canvas) return
-    // Keep the photograph's natural proportions. The stage itself changes shape
-    // instead of forcing every image into the same landscape rectangle.
-    const scale = Math.min(1200 / image.naturalWidth, 1200 / image.naturalHeight)
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
-    canvas.width = width
-    canvas.height = height
+    canvas.width = 1280
+    canvas.height = 720
+
     const sample = document.createElement('canvas')
-    const maxGrid = 178
-    const columns = Math.max(70, Math.round(maxGrid * width / Math.max(width, height)))
-    const rows = Math.max(70, Math.round(maxGrid * height / Math.max(width, height)))
+    // A portrait upload is framed around its upper portion so the face is
+    // prominent. Landscape photos retain their full composition.
+    const portrait = image.naturalHeight > image.naturalWidth * 1.08
+    const sx = portrait ? image.naturalWidth * .08 : 0
+    const sy = portrait ? image.naturalHeight * .015 : 0
+    const sw = portrait ? image.naturalWidth * .84 : image.naturalWidth
+    const sh = portrait ? image.naturalHeight * .68 : image.naturalHeight
+    const ratio = sw / sh
+    const boxW = 470, boxH = 500
+    const drawW = ratio > boxW / boxH ? boxW : boxH * ratio
+    const drawH = ratio > boxW / boxH ? boxW / ratio : boxH
+    const columns = Math.max(90, Math.round(150 * drawW / boxW))
+    const rows = Math.max(90, Math.round(164 * drawH / boxH))
     sample.width = columns
     sample.height = rows
     const ctx = sample.getContext('2d', { willReadFrequently: true })
     if (!ctx) return
-    ctx.drawImage(image, 0, 0, columns, rows)
+    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, columns, rows)
     const data = ctx.getImageData(0, 0, columns, rows).data
-    const cellX = width / columns
-    const cellY = height / rows
+    const cellX = drawW / columns
+    const cellY = drawH / rows
+    const left = (1280 - drawW) / 2
+    const top = 345 - drawH / 2
     const points: Point[] = []
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < columns; x++) {
         const i = (y * columns + x) * 4
-        const alpha = data[i + 3] / 255
-        if (alpha < .12) continue
-        const r = data[i], g = data[i + 1], b = data[i + 2]
-        const luminance = (r * .2126 + g * .7152 + b * .0722) / 255
-        // Retain the source colours so faces, hair, clothes and backgrounds
-        // remain distinguishable instead of becoming one gold silhouette.
-        const color = `rgba(${r}, ${g}, ${b}, ${Math.max(.58, alpha)})`
-        const detail = .9 + luminance * .55
+        const lum = (data[i] * .2126 + data[i + 1] * .7152 + data[i + 2] * .0722) / 255
+        // Every drone is a neutral white light; source luminance controls intensity.
+        const light = .42 + lum * .58
+        const px = left + (x + .5) * cellX
+        const py = top + (y + .5) * cellY
+        const t = (points.length / (columns * rows)) * Math.PI * 2
+        const hx = 16 * Math.pow(Math.sin(t), 3)
+        const hy = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)
         points.push({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          tx: (x + .5) * cellX,
-          ty: (y + .5) * cellY,
-          size: Math.max(1.05, Math.min(2.35, Math.min(cellX, cellY) * .34)) * detail,
+          x: Math.random() * 1280,
+          y: Math.random() * 720,
+          px, py,
+          hx: 640 + hx * 13.5,
+          hy: 270 - hy * 13.5,
+          size: 1.25 + light * 1.15,
           phase: Math.random() * Math.PI * 2,
-          color,
+          light,
         })
       }
     }
@@ -77,47 +88,116 @@ function App() {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    if (!canvas.width || !canvas.height) { canvas.width = 1200; canvas.height = 675 }
+    canvas.width = 1280
+    canvas.height = 720
     let alive = true
+    const stars = Array.from({ length: 230 }, () => ({
+      x: Math.random() * 1280, y: Math.random() * 720,
+      r: Math.random() * 1.25 + .25, a: Math.random() * .55 + .15,
+      phase: Math.random() * Math.PI * 2,
+    }))
+    const fireworks = (time: number) => {
+      const cycle = time % 520
+      if (cycle > 390) return
+      const burst = Math.floor(time / 520)
+      const cx = 120 + ((burst * 293) % 1040)
+      const cy = 95 + ((burst * 79) % 190)
+      const progress = cycle / 390
+      for (let i = 0; i < 34; i++) {
+        const angle = (i / 34) * Math.PI * 2
+        const radius = progress * (22 + (i % 5) * 4)
+        const alpha = (1 - progress) * .8
+        ctx.fillStyle = `rgba(245,248,255,${alpha})`
+        ctx.beginPath()
+        ctx.arc(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius, 1.1, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    const drawProposal = (time: number) => {
+      // Minimal white drone-light silhouette: a kneeling figure facing a standing figure.
+      const fade = Math.min(1, time / 900)
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.shadowColor = '#f7fbff'
+      ctx.shadowBlur = 12
+      ctx.fillStyle = '#f7fbff'
+      const dot = (x: number, y: number, r = 3) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill() }
+      // Standing person on the right
+      dot(760, 455, 5)
+      for (let y = 468; y < 545; y += 9) dot(760, y, 2.5)
+      for (let y = 545; y < 620; y += 8) { dot(748 - (y - 545) * .12, y, 2.4); dot(773 + (y - 545) * .12, y, 2.4) }
+      // Kneeling person on the left, leaning forward
+      dot(650, 505, 5)
+      for (let y = 517; y < 570; y += 8) dot(650 + (y - 517) * .25, y, 2.5)
+      for (let x = 652; x < 720; x += 8) dot(x, 570 + (x - 652) * .18, 2.4)
+      for (let x = 650; x < 708; x += 8) dot(x, 610, 2.4)
+      // Raised hand and tiny ring sparkle
+      for (let i = 0; i < 5; i++) dot(720 + i * 5, 526 - i * 3, 2)
+      dot(748, 510, 3.2)
+      ctx.restore()
+    }
     const draw = () => {
       if (!alive) return
-      const w = canvas.width, h = canvas.height
+      const now = performance.now()
+      const current = sceneRef.current
+      const elapsed = now - startRef.current
       const frame = frameRef.current++
-      const current = modeRef.current
-      ctx.fillStyle = 'rgba(4, 8, 17, 0.24)'
-      ctx.fillRect(0, 0, w, h)
-      for (let i = 0; i < 80; i++) {
-        const x = (i * 197 + 31) % w, y = (i * 113 + 17) % h
-        ctx.fillStyle = 'rgba(220,232,248,.28)'
-        ctx.fillRect(x, y, Math.max(1, w / 1200), Math.max(1, w / 1200))
-      }
+      ctx.fillStyle = '#030711'
+      ctx.fillRect(0, 0, 1280, 720)
+      // Layered night-sky atmosphere and distant horizon haze.
+      const sky = ctx.createLinearGradient(0, 0, 0, 720)
+      sky.addColorStop(0, '#050b19')
+      sky.addColorStop(.62, '#081426')
+      sky.addColorStop(1, '#101b2c')
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 1280, 720)
+      const haze = ctx.createRadialGradient(640, 430, 30, 640, 430, 590)
+      haze.addColorStop(0, '#253b5428')
+      haze.addColorStop(1, '#05091400')
+      ctx.fillStyle = haze
+      ctx.fillRect(0, 0, 1280, 720)
+      stars.forEach(s => {
+        const twinkle = s.a * (.72 + Math.sin(now / 900 + s.phase) * .28)
+        ctx.fillStyle = `rgba(231,240,255,${twinkle})`
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill()
+      })
+      fireworks(now / 10)
       const points = pointsRef.current
-      points.forEach((p) => {
-        const progress = current === 'forming' ? Math.min(1, frame / 105) : 1
-        const tx = p.x + (p.tx - p.x) * progress
-        const ty = p.y + (p.ty - p.y) * progress
-        const x = current === 'forming' ? tx : p.x + (p.tx - p.x) * .16
-        const y = current === 'forming' ? ty : p.y + (p.ty - p.y) * .16
-        p.x = x
-        p.y = y
-        const shimmer = 1 + Math.sin(frame / 19 + p.phase) * .075
+      const toHeart = current === 'heart' || current === 'proposal'
+      points.forEach((p, i) => {
+        const targetX = toHeart ? p.hx : p.px
+        const targetY = toHeart ? p.hy : p.py
+        const progress = current === 'forming' ? Math.min(1, elapsed / 2600) : 1
+        const xTarget = current === 'forming' ? p.x + (targetX - p.x) * progress : targetX
+        const yTarget = current === 'forming' ? p.y + (targetY - p.y) * progress : targetY
+        p.x += (xTarget - p.x) * (current === 'forming' ? .12 : .18)
+        p.y += (yTarget - p.y) * (current === 'forming' ? .12 : .18)
+        const shimmer = .78 + .22 * (1 + Math.sin(now / 260 + p.phase)) / 2
+        const brightness = p.light * shimmer
         ctx.beginPath()
-        ctx.fillStyle = p.color
-        ctx.shadowColor = p.color
-        ctx.shadowBlur = Math.max(3, p.size * 3.2)
-        ctx.arc(x, y, p.size * shimmer, 0, Math.PI * 2)
+        ctx.fillStyle = `rgba(245,249,255,${brightness})`
+        ctx.shadowColor = '#f5f8ff'
+        ctx.shadowBlur = current === 'forming' ? 5 : 8
+        ctx.arc(p.x, p.y, p.size * (current === 'forming' ? 1 : 1.05), 0, Math.PI * 2)
         ctx.fill()
       })
       ctx.shadowBlur = 0
-      if (current === 'forming' && frame >= 106) {
-        modeRef.current = 'portrait'
-        setMode('portrait')
-        frameRef.current = 0
+      if (current === 'forming' && elapsed > 3300) {
+        changeScene('portrait')
+        setMessage('A portrait written in white light.')
+      } else if (current === 'portrait' && elapsed > 4800) {
+        changeScene('heart')
+        setMessage('The lights gather into a heart…')
+      } else if (current === 'heart' && elapsed > 3600) {
+        changeScene('proposal')
+        setMessage('A little moment beneath the stars.')
+      } else if (current === 'proposal' && elapsed > 6500) {
+        changeScene('portrait')
+        setMessage('Your portrait shines again in the night.')
       }
+      if (current === 'proposal') drawProposal(elapsed)
       rafRef.current = requestAnimationFrame(draw)
     }
-    ctx.fillStyle = '#040811'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
     rafRef.current = requestAnimationFrame(draw)
     return () => { alive = false; cancelAnimationFrame(rafRef.current) }
   }, [])
@@ -126,7 +206,7 @@ function App() {
 
   const upload = (file?: File) => {
     if (!file) return
-    if (!file.type.startsWith('image/')) { setMessage('Please choose an image file.'); return }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setMessage('Please choose a JPG, PNG or WebP image.'); return }
     if (file.size > 12 * 1024 * 1024) { setMessage('Choose an image under 12 MB.'); return }
     const url = URL.createObjectURL(file)
     const image = new Image()
@@ -136,13 +216,12 @@ function App() {
       setReady(true)
       setVideoUrl('')
       setShowPreview(false)
-      setScene('forming')
-      setMessage('Your photograph is becoming a sky full of light.')
+      changeScene('forming')
+      setMessage('The drones are taking their places…')
       URL.revokeObjectURL(url)
     }
     image.onerror = () => { URL.revokeObjectURL(url); setMessage('Could not read that image. Try another one.') }
     image.src = url
-    // Allow choosing the same file again after a previous upload.
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -153,21 +232,17 @@ function App() {
     const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
     const recorder = new MediaRecorder(stream, { mimeType: mime })
     const chunks: BlobPart[] = []
-    setBusy(true)
-    setVideoUrl('')
-    setShowPreview(false)
+    setBusy(true); setVideoUrl(''); setShowPreview(false)
     recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
     recorder.onstop = () => {
-      const blob = new Blob(chunks, { type: 'video/webm' })
-      setVideoUrl(URL.createObjectURL(blob))
-      setShowPreview(true)
-      setBusy(false)
+      setVideoUrl(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })))
+      setShowPreview(true); setBusy(false)
       stream.getTracks().forEach(track => track.stop())
       setMessage('Your private video is ready to preview or save.')
     }
     recorder.start()
-    window.setTimeout(() => recorder.stop(), 6000)
-    setMessage('Recording your portrait as it glows in the night…')
+    window.setTimeout(() => recorder.stop(), 17000)
+    setMessage('Recording the full light-show sequence…')
   }
 
   const download = () => {
@@ -187,13 +262,13 @@ function App() {
       <section className="sky-hero">
         <p className="eyebrow">A LITTLE MAGIC, MADE OF LIGHT</p>
         <h1>Make the night<br/><em>look up.</em></h1>
-        <p className="subhead">Turn a photograph into a sky full of light.<br/>A tiny drone show, made just for the joy of seeing it.</p>
+        <p className="subhead">A photograph. A sky full of lights. A little story in the stars.</p>
       </section>
       <section className="sky-workspace">
         <div className="stage-wrap">
-          <div className="stage-top"><span><i/> LIVE SKY</span><span>{ready ? 'YOUR PORTRAIT' : 'WAITING FOR A PORTRAIT'}</span></div>
+          <div className="stage-top"><span><i/> NIGHT SKY · LIVE</span><span>{ready ? 'LIGHT SHOW IN PROGRESS' : 'WAITING FOR A PHOTOGRAPH'}</span></div>
           <canvas ref={canvasRef} className="sky-canvas" />
-          <div className="stage-caption">{mode === 'forming' ? 'LIGHTS GATHERING INTO YOUR PHOTOGRAPH' : mode === 'portrait' ? 'YOUR PHOTOGRAPH, MADE OF LIGHT' : 'A SKY FULL OF POSSIBILITY'}</div>
+          <div className="stage-caption">{scene === 'heart' ? 'A HEART, FORMED IN THE NIGHT SKY' : scene === 'proposal' ? 'A MOMENT UNDER THE STARS' : scene === 'forming' ? 'THE DRONES ARE FORMING HER PORTRAIT' : ready ? 'HER PORTRAIT, MADE OF WHITE LIGHT' : 'A SKY FULL OF POSSIBILITY'}</div>
         </div>
         <aside className="sky-controls">
           <div className="control-kicker">01 / YOUR PHOTOGRAPH</div>
@@ -203,10 +278,10 @@ function App() {
             <small>JPG · PNG · WEBP · UP TO 12 MB</small>
           </button>
           <input ref={fileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={event => upload(event.target.files?.[0])}/>
-          <p className="privacy-note">Your image is processed locally. It is never sent to a server. Upload another photo anytime.</p>
-          <div className="control-kicker second">02 / YOUR LIGHT SHOW</div>
-          <p className="show-description">Your photo transforms automatically into a constellation of coloured lights. The display adjusts to its original shape.</p>
-          <button className="secondary-button record-button" onClick={recordVideo} disabled={!ready || busy}>◉ {busy ? 'RECORDING…' : 'RECORD THIS LIGHT SHOW'}</button>
+          <p className="privacy-note">Processed on this device only. Upload another photograph whenever you like.</p>
+          <div className="control-kicker second">02 / THE LIGHT SHOW</div>
+          <p className="show-description">White drone lights form the portrait, then flow into a heart and a small proposal beneath the stars.</p>
+          <button className="secondary-button record-button" onClick={recordVideo} disabled={!ready || busy}>◉ {busy ? 'RECORDING…' : 'RECORD THE SHOW'}</button>
           {showPreview && videoUrl && <div className="video-card"><div className="video-title">YOUR SHOW · VIDEO PREVIEW</div><video src={videoUrl} controls playsInline/><button className="download-button" onClick={download}>↓ DOWNLOAD VIDEO</button></div>}
           <p className="status">{message}</p>
         </aside>
