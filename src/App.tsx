@@ -67,7 +67,7 @@ function App() {
     const landmarker = await FaceLandmarker.createFromOptions(vision, {
       baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' },
       runningMode: 'IMAGE',
-      numFaces: 1,
+      numFaces: 5,
     })
     faceLandmarkerRef.current = landmarker
     return landmarker
@@ -76,7 +76,16 @@ function App() {
   const buildPortrait = (image: HTMLImageElement, landmarker: FaceLandmarker) => {
     const canvas = canvasRef.current
     if (!canvas) return false
-    const face = landmarker.detect(image).faceLandmarks?.[0]
+    const detectedFaces = landmarker.detect(image).faceLandmarks ?? []
+    // If a group photo is uploaded, choose the largest visible face rather
+    // than relying on detector ordering or any test-photo-specific coordinates.
+    const face = detectedFaces
+      .map(landmarks => {
+        const xs = landmarks.map(p => p.x)
+        const ys = landmarks.map(p => p.y)
+        return { landmarks, area: (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }
+      })
+      .sort((a, b) => b.area - a.area)[0]?.landmarks
     if (!face?.length) return false
 
     // Face oval landmarks, ordered around the jaw, temples and forehead.
