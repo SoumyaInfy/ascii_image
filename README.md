@@ -1,6 +1,6 @@
 # ASCII Tales
 
-Turn a photo into a piece of ASCII art, then export a short video from your browser.
+Turn one or two photos into ASCII portraits, choose a story moment, and export a short animated video.
 
 ## Run locally
 
@@ -11,14 +11,13 @@ npm run dev
 
 ## Current features
 
-- Client-side image upload (JPG, PNG, WebP; up to 15 MB)
-- Canvas pixel sampling converted into a brightness-based character ramp
-- Live controls for character density, contrast, brightness and inversion
-- Export the generated characters as a text file
-- Record a short animated ASCII video in WebM format using the browser's Canvas and MediaRecorder APIs
+- Client-side JPG, PNG and WebP image upload (up to 15 MB each)
+- Faithful pixel-sampled ASCII conversion using Canvas
+- Live detail, contrast, brightness and inversion controls
+- One- or two-character story presets: solo portrait, proposal, hug, heartbreak, tears and celebration
+- Download ASCII text or record a 6-second animated WebM story
+- All image processing and video rendering happen locally in your browser
 
-No image is uploaded to a server. Video recording and image conversion happen locally in your browser.
+## Important limitation
 
-## Notes
-
-Video export currently uses WebM (supported by modern Chromium-based browsers and other browsers with MediaRecorder WebM support). MP4 export and story-specific character animation are planned for a later iteration.
+Story presets animate the layout and add visual effects around the original ASCII portraits. They do not synthesize new body poses or change the people in the source photos. MP4 export and more advanced pose-aware animation are future improvements.
