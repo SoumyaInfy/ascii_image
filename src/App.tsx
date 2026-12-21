@@ -22,6 +22,14 @@ function pointInPolygon(x: number, y: number, polygon: Array<{ x: number; y: num
 const W = 1280
 const H = 720
 
+function circleDots(cx: number, cy: number, radius: number, spacing = 7, start = 0, end = Math.PI * 2): Dot[] {
+  const count = Math.max(8, Math.ceil(Math.abs(end - start) * radius / spacing))
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const angle = start + (end - start) * i / count
+    return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius }
+  })
+}
+
 function lineDots(points: [number, number][], spacing = 8): Dot[] {
   const result: Dot[] = []
   for (let i = 0; i < points.length - 1; i++) {
@@ -166,22 +174,51 @@ function App() {
     }
     if (drones.length < 350) return false
     dronesRef.current = drones
-    heartRef.current = lineDots(Array.from({ length: 121 }, (_, i) => {
-      const t = (i / 120) * Math.PI * 2
-      return [640 + 185 * Math.pow(Math.sin(t), 3), 280 - 13 * 13 * Math.cos(t) + 5 * 13 * Math.cos(2*t) + 2 * 13 * Math.cos(3*t) + 13 * Math.cos(4*t)] as [number, number]
-    }), 8)
+    // Keep the heart high and compact so the couple has a clear stage beneath it.
+    heartRef.current = lineDots(Array.from({ length: 161 }, (_, i) => {
+      const t = (i / 160) * Math.PI * 2
+      const x = 640 + 145 * Math.pow(Math.sin(t), 3)
+      const y = 225 - 9.5 * (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t))
+      return [x, y] as [number, number]
+    }), 7)
+
+    // Proposal tableau: a standing woman at left and a kneeling man at right,
+    // facing one another. Each contour is a separate, evenly spaced drone path.
     const proposalLines: [number, number][][] = [
-      [[555, 455], [548, 470], [548, 495], [560, 515], [582, 525], [610, 525]],
-      [[548, 495], [525, 515], [510, 545], [535, 558], [575, 558]],
-      [[560, 515], [580, 542], [615, 548], [642, 548]],
-      [[570, 482], [595, 468], [620, 475], [638, 492]],
-      [[638, 492], [652, 477]],
-      [[735, 445], [735, 470], [735, 500], [735, 535], [735, 570]],
-      [[735, 570], [715, 600], [710, 635]],
-      [[735, 570], [755, 600], [762, 635]],
-      [[735, 495], [710, 520], [690, 540]],
+      // Woman: neck, shoulders, fitted upper body and flowing dress.
+      [[520, 462], [520, 478], [500, 484], [486, 500], [482, 535]],
+      [[520, 478], [540, 484], [554, 502], [558, 535]],
+      [[500, 484], [504, 520], [514, 540], [520, 550]],
+      [[540, 484], [536, 520], [526, 540], [520, 550]],
+      [[504, 520], [486, 560], [472, 620], [568, 620], [548, 560], [536, 520]],
+      [[482, 500], [466, 530], [466, 560], [480, 570]],
+      [[554, 502], [574, 520], [596, 526], [608, 520]],
+      [[495, 620], [492, 652], [490, 675]],
+      [[545, 620], [548, 652], [552, 675]],
+      // Man: leaning torso, one knee down, one foot planted.
+      [[665, 500], [660, 520], [648, 545], [630, 568], [650, 580], [690, 584]],
+      [[648, 545], [675, 555], [704, 574], [716, 592]],
+      [[650, 580], [628, 604], [612, 615], [650, 618]],
+      [[690, 584], [716, 592], [724, 620], [726, 652]],
+      [[630, 568], [608, 548], [590, 530]],
+      [[648, 545], [624, 536], [604, 526]],
+      // Forearm and hand offering the ring.
+      [[604, 526], [590, 520], [580, 520]],
+      [[665, 520], [686, 536], [700, 548]],
     ]
-    proposalRef.current = proposalLines.flatMap(points => lineDots(points, 8))
+    const womanHead = circleDots(520, 438, 21, 6, Math.PI * .08, Math.PI * 1.92)
+    const manHead = circleDots(667, 484, 18, 6, Math.PI * .12, Math.PI * 1.88)
+    const womanHair = lineDots([[500, 434], [500, 420], [510, 411], [528, 409], [542, 420], [542, 439]], 6)
+    const manHair = lineDots([[650, 480], [652, 468], [664, 463], [678, 468], [684, 480]], 6)
+    const ring = [
+      ...circleDots(578, 510, 7, 3),
+      ...lineDots([[578, 502], [573, 494], [578, 489], [583, 494], [578, 502]], 3),
+    ]
+    const proposalContours = proposalLines.flatMap(points => lineDots(points, 6))
+    proposalRef.current = [
+      ...womanHead, ...manHead, ...womanHair, ...manHair, ...ring, ...proposalContours,
+      { x: 520, y: 438 }, { x: 667, y: 484 },
+    ]
     return true
   }
 
@@ -266,13 +303,13 @@ function App() {
         drawLights(heartRef.current, now, 2)
         drawLights(proposalRef.current, now, 1.9)
         // The ring gets its own bright halo so the action reads immediately.
-        const ringPulse = 1 + .2 * Math.sin(now / 170)
+        const ringPulse = 1 + .28 * Math.sin(now / 170)
         ctx.beginPath()
         ctx.strokeStyle = '#ffffff'
         ctx.lineWidth = 2
         ctx.shadowColor = '#ffffff'
         ctx.shadowBlur = 12
-        ctx.arc(655, 477, 5 * ringPulse, 0, Math.PI * 2)
+        ctx.arc(578, 510, 8 * ringPulse, 0, Math.PI * 2)
         ctx.stroke()
         ctx.shadowBlur = 0
       }
