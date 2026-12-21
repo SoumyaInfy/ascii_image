@@ -56,7 +56,7 @@ function App() {
       <header className="topbar">
         <a className="wordmark" href="#" onClick={e => { e.preventDefault(); setChapterIndex(-1) }}>AFTERGLOW<span> / A SMALL FICTION</span></a>
         <div className="top-actions">
-          <button className={soundOn ? 'sound-button active' : 'sound-button'} onClick={() => setSoundOn(value => !value)} aria-label="Toggle gentle sound">♫ <span>{soundOn ? 'SOUND ON' : 'SOUND OFF'}</span></button>
+          <button className={soundOn ? 'sound-button active' : 'sound-button'} onClick={() => setSoundOn(value => !value)} aria-label="Toggle gentle sound">♫ <span>{soundOn ? 'CHIME ON' : 'CHIME OFF'}</span></button>
           <span className="chapter-counter">{chapterIndex < 0 ? 'AN UNHURRIED JOURNEY' : `CHAPTER 0${chapterIndex + 1} / 04`}</span>
         </div>
       </header>
