@@ -70,30 +70,14 @@ function App() {
   const [soundOn, setSoundOn] = useState(true)
 
   const makeHisPortrait = () => {
-    // A fixed, hand-tuned drone-light portrait based on the supplied front-facing
-    // reference: swept-up hair, broad brows, direct eyes and a full beard.
-    const paths: [number, number][][] = [
-      [[520,105],[548,76],[590,60],[640,54],[690,60],[732,78],[760,112],[770,150]],
-      [[520,105],[500,145],[492,210],[500,290],[515,365],[545,430],[590,470],[640,484],[690,470],[735,430],[765,365],[780,290],[788,210],[770,150]],
-      [[520,105],[548,128],[580,135],[610,125],[640,116],[675,125],[708,135],[742,120],[760,112]],
-      [[525,190],[555,174],[590,170],[620,183]], [[660,183],[690,170],[725,174],[755,190]],
-      [[540,215],[565,205],[590,210],[608,224],[585,231],[560,230],[540,215]],
-      [[672,224],[690,210],[715,205],[740,215],[740,230],[715,231],[690,230],[672,224]],
-      [[640,205],[630,250],[620,286],[640,300],[660,286]],
-      [[600,330],[620,318],[640,322],[660,318],[680,330],[670,350],[650,360],[630,360],[610,350],[600,330]],
-      [[520,305],[540,330],[555,365],[585,395],[620,415],[640,420],[660,415],[695,395],[725,365],[750,330],[770,305]],
-      [[520,305],[530,365],[560,415],[600,450],[640,462],[680,450],[720,415],[750,365],[770,305]],
-      [[550,375],[575,390],[600,398],[620,402]], [[660,402],[680,398],[705,390],[730,375]],
-      [[540,150],[560,145],[585,150]], [[695,150],[720,145],[745,150]],
-    ]
-    const dots = paths.flatMap(path => lineDots(path, 6))
-    dots.push(...circleDots(575,218,3,3),...circleDots(710,218,3,3))
-    // Fine beard texture is represented by short, staggered light rows.
-    for (let y=365;y<445;y+=9) {
-      const spread = Math.max(0, 1-Math.abs(y-405)/48)
-      for (let x=565+Math.floor((1-spread)*35);x<715-Math.floor((1-spread)*35);x+=11) {
-        if ((x+y)%3!==0) dots.push({x:x+(y%2?3:0),y})
-      }
+    // Precomputed drone coordinates generated from the supplied front-facing
+    // reference photo. Only point coordinates are embedded; the source photo
+    // itself is not shipped with the app.
+    const encoded = 'aAR0BH4EiARSBlwGZgZvBn4GigaUBksIWQhhCGsIdwiACIoImQigCEgKVQpeCm0KfAqDCo0KmQqnCj8MSwxVDF4MaAx0DIAMigyUDJ4MrAw8DkgOVQ5cDmYObw5+Do0Olg6eDqcOtA46EEQQUhBcEGgQchB+EIgQkRCeEKcQthA3EkESSxJVEmESbRJ5EoMSjRKUEp4SqhK2EsASNRQ/FE0UVxRhFG0UfBSFFI8UmxSlFK8UuxQuFjoWRBZSFl4WaBZvFnkWhRaUFp4WpxavFrgWwhYzGDwYRhhNGFkYaBhyGHwYhRiNGJYYpRivGLgYwhjJGCkaNxpGGlAaWRpjGm0afBqFGo8amRqiGq8auxrHGiEcKxwzHEEcUBxZHGMcbxx3HIUckRybHKUcrxy4HMccHR4pHjMePB5EHk0eWR5mHm8efB6DHo0emx6lHq8euB7CHtEeJCAzIDwgRiBNIFkgYyByIHwghSCNIJYgpSCxILsgxSDMINYgJiIwIj8iSyJVIl4ibSJ8IogikSKZIqIirCK4IsUiziLWIh8kKSQzJDwkSCRVJF4kaCR0JIMkkSSZJKIkrCS2JMIk0STYJCEmLiY3JkEmSyZSJl4mayZ0JoAmiiaUJqImrCa4JsUm0SbaJh0oJigzKD8oSChSKGEociiDKJEoniinKLYowCjMKNooGiouKjcqRCpQKl4qbSqAKpEqniqqKrQqwCrJKtMq3yowLDosRCxQLGEsjSylLLEsvSzHLNYs3ywrLzcvQS9LL1kvpS+2L8AvzC/YLx8xKzE1MUQxrzG7McUxzjHYMSYzMDM3M0YzuDPHM9Mz3TMuNTc1dzXANck12DUpNzc3rDfCN8w32DcmOTM5WTm9Ocw52DkkOy47NzvFO9M73TsuPTc9yT3YPSk/Mz9LP6w/yT/YPyRBMEFLQYhBp0HJQdNB3UEfQytDNUNmQ4NDxUPMQ9pDEEUaRSZFNUVeRXdFokXMRdZFE0cdRylHM0dQR29HiEebR6pHzEfWRxNJJkkuSVlJaEl5SZ5JrEnFSdNJDksYSyZLM0tjS3RLiEugS7FLzEvWSxNNHU0pTTdNdE2NTaBNwE3MTdZNFU8dTylPNU9tT41Plk+iT7FPzE/WTxNRJFErUTVRaFF3UYhRllGlUbRRxVHTURBTH1MmUzdTclOIU5lTr1O4U8xT2lMYVSFVLlU1VWtVilWZVapVx1XOVdhVGFchVytXN1deV29XjVeiV7FXzlfWVxNZIVkuWWFZd1mPWa9ZyVnTWRBbH1smW2FbilusW85b2FsTXiZeMF5rXqde014MYB9gKWBGYG9gg2CsYLtg2GAVYiRiQWJLYldicmKqYrZi0WIOZB9kK2RGZFVkXmRmZHJklmSgZKpktmTAZM5kEGYhZjBmRGZNZlxmZmZ0ZpRmnmalZrFmvWbRZhBoH2gpaDpoRmhVaGNobWh0aJRoomisaLZowGjHaA5qHWorakFqTWpVal5qbWqIapZqomqsarhqwmrTahhsJGwrbERsV2xhbGtseWyKbJZsoGyqbLZsyWzWbBhuJm4wbkhuVW5jbm1ugG6Rbp5uqm6xbr1u024OcBpwKXBEcFdwb3B+cJFwoHCqcLRwwnAMchVyJHIrckRyVXJhcn5yjXKUcqJytHLCcgx0GHQfdCt0QXRQdFl0Y3RrdI10lnSgdKp0tnTRdBB2HXYrdkR2TXZVdmN2bXaKdpl2pXasdrZ2wHYQeB94LnhBeE14V3hjeHR4hXiNeJl4onixeLt40XjneAx6FXofeit6QXpLelV6XnpreoN6j3qWeqV6r3q7es562Hrfeul6DnwdfCZ8MHxEfFd8YXx3fI18mXygfKx8u3zMfNp85HzsfBN+HX4rfjx+TX5XfmN+cn6IfpR+oH6qfrZ+xX7TfuJ+7H4QgBqAJoAwgEiAXoBrgIOAjYCZgKeAtoDAgNGA2oDngBWCH4IpgkiCWYJogoOCj4KWgqWCtILMgtiC54IThCGEK4RIhF6EaIRyhI2EnoSvhL2E04TihA6GHYYmhk2GWYZjhnmGioaZhqyGtobOhtqG7oYViCGIK4hciIWIlIixiM6I3YjniBqKJIowimGKb4qNipuKzoraiueKFY0hjS6NYY2FjZSNrI3MjdiN5I0Qjx+PK49Lj4CPj4+gj8eP04/aj+mPFZEfkSmRNZFrkYiRlJHJkdOR3ZHnkRiTJJMzk3yTjZObk86T2pPnkxqVKZUzlYCVj5XCldiV55UVlyGXLpdyl4qXmZfOl9qX6ZcdmSaZM5ltmYqZm5nRmdqZ5JkYmyabMJtvm4qbmZvHm9Gb35vpmx2dK508nWidiJ2RnZ6dwp3JndOd4p0YnyGfLp81n2Gfa5+In5Sfr5/Fn86f2J/knx2hKaEzoT+hY6FyoYqhm6G9oc6h2qHnoSGjN6M/o2OjfqOUo7SjwqPOo92jFaUkpTOlXqV+pY+lm6XApcml06XfpRqnJKczp0SniKebp7unyafTp92nHakmqTOpPKljqYOplqmgqcCpzqndqeepIaspqzerY6tyq4Orj6uWq7uryavYq+erH60wrWatdK2IrZatwq3JrditGq8krzOvPK9jr3evha+Ur6yvya/Tr92vHbEwsTqxbbF3sYCxirG4scex0bHasRqzJrM3s1WzcrN8s4Wzj7Ois8Kz0bPdsx21KbU1tUG1aLVytXy1irWUtaW1wLXJtdO137Uhtyu3Nbc8t2a3crd8t4W3j7ebt6W3r7e9t8m32Lfftx+6N7pEulW6b7p3uoC6irqUuqC6r7q9usm607riuia8P7xSvF68bbx8vIi8kbyZvKe8trzCvM682LwdvjO+PL5XvmG+bb50vn6+jb6ZvqK+rL60vsK+0b7aviTAOsBBwFDAWcBowHLAfMCDwI/AnsCswLbAwsDMwNrANcJBwk3CV8Jhwm/CfMKIwpHCm8KlwrTCvcLHwtHC3cImxD/EUMRcxGjEdMR8xIrElMSexKrEtsTAxMzE1sQ1xj/GSMZQxl7GaMZyxnzGhcaRxqDGqsa4xsLGzsbYxjzIRshSyF7Ib8h5yIjIlsilyLHIu8jCyMzI2MhBykvKVcpcymvKiMqZyq/KvcrFytPKN8xBzE3MWcxtzIDMpcyvzLvMx8zRzDPOP85LzlXOpc6szrbOws7OzjfQQdBI0FLQd9CA0IrQltCl0LTQvdDJ0C7SPNJI0lLSXNJ30oXSj9Ke0qzSu9LH0tHSN9Q/1EjUVdRr1HfUgNSP1KLUrNS21MDUzNQ11j/WSNZS1lzWd9Z+1orWoNas1rbWwNbJ1jrYSNhS2F7Yd9iA2I3Yotis2LvYxdjM2DraSNpV2l7ad9p+2o3aoNqq2rbaxdo33ETcTdxc3HTcgNyK3KLcrNy43MXcPN5G3lDeXN5y3nzeit6Z3qLesd673sXeP+BI4FLgXOBo4HfgheCN4JngouCv4Lvgx+BE4lLiXuJr4nfiheKU4p7ip+K04r3iP+RL5FXkYeRv5Hnkg+SP5J7kquS05MDkROZN5lfmYeZt5nzmheaR5pvmpeax5r3mSOlV6V7paOl06YPpj+mW6aDpqum06cLpUute62jrcut+64jrluug66rrtOtN7VztaO1y7Xzthe2P7ZntrO207VzvZu9v73zviO+P75nvou9Z8WjxcvF58YXxlPGe8Wbzb/N384DzivOU82/1fPWD9Y31cvd89433hfmA+w=='
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
+    const dots: Dot[] = []
+    for (let i=0;i<bytes.length;i+=2) {
+      dots.push({ x: 420 + (bytes[i] / 255) * 440, y: 55 + (bytes[i+1] / 255) * 500 })
     }
     hisFaceRef.current = dots
   }
