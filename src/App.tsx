@@ -75,9 +75,11 @@ function App() {
   const [message, setMessage] = useState('Add one or two photos to begin')
   const [video, setVideo] = useState<VideoResult | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const charactersRef = useRef<Character[]>([])
   const inputRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
 
-  useEffect(() => () => { characters.forEach(character => URL.revokeObjectURL(character.url)) }, [characters])
+  useEffect(() => { charactersRef.current = characters }, [characters])
+  useEffect(() => () => { charactersRef.current.forEach(character => URL.revokeObjectURL(character.url)) }, [])
   useEffect(() => () => { if (video) URL.revokeObjectURL(video.url) }, [video])
 
   useEffect(() => {
@@ -97,6 +99,7 @@ function App() {
     if (file.size > 15 * 1024 * 1024) { setMessage('Image must be smaller than 15 MB'); return }
     setVideo(null)
     const url = URL.createObjectURL(file)
+    if (characters[index]) URL.revokeObjectURL(characters[index].url)
     setCharacters(current => {
       const next = [...current]
       next[index] = { url, name: file.name }
