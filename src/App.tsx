@@ -96,10 +96,13 @@ function App() {
     if (!audio) return
     void audio.resume()
     const now = audio.currentTime
-    const osc = audio.createOscillator(), gain = audio.createGain()
-    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(420, now); osc.frequency.exponentialRampToValueAtTime(1050, now + .72)
-    gain.gain.setValueAtTime(.0001, now); gain.gain.exponentialRampToValueAtTime(.12, now + .08); gain.gain.exponentialRampToValueAtTime(.0001, now + .78)
-    osc.connect(gain); gain.connect(audio.destination); osc.start(now); osc.stop(now + .8)
+    // A soft rising, airy tone rather than broadband noise.
+    const osc = audio.createOscillator(), shimmer = audio.createOscillator(), gain = audio.createGain()
+    osc.type = 'sine'; osc.frequency.setValueAtTime(260, now); osc.frequency.exponentialRampToValueAtTime(920, now + 1.05)
+    shimmer.type = 'sine'; shimmer.frequency.setValueAtTime(520, now); shimmer.frequency.exponentialRampToValueAtTime(1840, now + 1.05)
+    gain.gain.setValueAtTime(.0001, now); gain.gain.exponentialRampToValueAtTime(.075, now + .18); gain.gain.exponentialRampToValueAtTime(.0001, now + 1.12)
+    osc.connect(gain); shimmer.connect(gain); gain.connect(audio.destination)
+    osc.start(now); shimmer.start(now); osc.stop(now + 1.15); shimmer.stop(now + 1.15)
   }
 
   const playBurstSound = () => {
@@ -108,13 +111,17 @@ function App() {
     if (!audio) return
     void audio.resume()
     const now = audio.currentTime
-    const buffer = audio.createBuffer(1, audio.sampleRate * .8, audio.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length)
-    const noise = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain()
-    noise.buffer=buffer; filter.type='lowpass'; filter.frequency.setValueAtTime(1800,now); filter.frequency.exponentialRampToValueAtTime(260,now+.65)
-    gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(.24,now+.025); gain.gain.exponentialRampToValueAtTime(.0001,now+.78)
-    noise.connect(filter);filter.connect(gain);gain.connect(audio.destination);noise.start(now);noise.stop(now+.8)
+    // Layered bell-like partials create a short, bright sparkle.
+    ;[523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+      const osc = audio.createOscillator(), gain = audio.createGain()
+      osc.type = 'sine'; osc.frequency.setValueAtTime(frequency, now)
+      const delay = index * .035
+      gain.gain.setValueAtTime(.0001, now + delay)
+      gain.gain.exponentialRampToValueAtTime(.055 / (index + 1), now + delay + .025)
+      gain.gain.exponentialRampToValueAtTime(.0001, now + .95 + delay)
+      osc.connect(gain); gain.connect(audio.destination)
+      osc.start(now + delay); osc.stop(now + 1.02 + delay)
+    })
   }
 
   const changeScene = (next: Scene) => {
@@ -382,10 +389,42 @@ function App() {
         const dots = heartRef.current
         drawLights(dots, now, 2)
       } else if (current === 'hisPortrait') {
+        // Kept as a transition-only legacy state; the full show now moves
+        // directly from the heart into the two-person proposal tableau.
         drawLights(hisFaceRef.current, now, 1.75)
       } else if (current === 'proposal') {
-        drawLights(heartRef.current, now, 2)
+        // Bring both drone portraits together above the proposal scene.
+        drones.forEach(d => {
+          const x = 405 + (d.portraitX - 390) * .48
+          const y = 110 + (d.portraitY - 55) * .48
+          ctx.beginPath(); ctx.fillStyle = `rgba(250,252,255,${d.brightness})`
+          ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 4
+          ctx.arc(x, y, Math.max(.8, d.size * .72), 0, Math.PI * 2); ctx.fill()
+        })
+        hisFaceRef.current.forEach(p => {
+          const x = 875 + (p.x - 640) * .48
+          const y = 110 + (p.y - 305) * .48
+          ctx.beginPath(); ctx.fillStyle = 'rgba(250,252,255,.92)'
+          ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 4
+          ctx.arc(x, y, 1.05, 0, Math.PI * 2); ctx.fill()
+        })
+        ctx.shadowBlur = 0
         drawLights(proposalRef.current, now, 1.9)
+        // Expanding circular halo and radial sparkles announce the proposal.
+        if (elapsed < 1500) {
+          const progress = elapsed / 1500
+          const radius = 30 + progress * 300
+          ctx.beginPath(); ctx.strokeStyle = `rgba(255,224,177,${1-progress})`
+          ctx.lineWidth = 2.5; ctx.shadowColor = '#ffd9a3'; ctx.shadowBlur = 18
+          ctx.arc(640, 300, radius, 0, Math.PI * 2); ctx.stroke()
+          for (let i=0;i<48;i++) {
+            const angle = i * Math.PI * 2 / 48
+            const r = radius * (.78 + (i % 4) * .055)
+            ctx.beginPath(); ctx.fillStyle = `rgba(255,235,202,${1-progress})`
+            ctx.arc(640 + Math.cos(angle)*r, 300 + Math.sin(angle)*r, 1.5, 0, Math.PI*2); ctx.fill()
+          }
+          ctx.shadowBlur = 0
+        }
         // The ring gets its own bright halo so the action reads immediately.
         const ringPulse = 1 + .28 * Math.sin(now / 170)
         ctx.beginPath()
@@ -404,11 +443,8 @@ function App() {
         changeScene('heart')
         setMessage('The portrait is dissolving into a heart.')
       } else if (current === 'heart' && elapsed > 3600) {
-        changeScene('hisPortrait')
-        setMessage('And now, another face joins the sky…')
-      } else if (current === 'hisPortrait' && elapsed > 5200) {
         changeScene('proposal')
-        setMessage('A proposal beneath the heart.')
+        setMessage('Two portraits meet in the sky. A little question follows…')
       } else if (current === 'proposal' && elapsed > 8500) {
         changeScene('portrait')
         setMessage('The story begins again beneath the stars.')
@@ -473,7 +509,7 @@ function App() {
       setMessage('Your video is ready to preview or save.')
     }
     recorder.start()
-    window.setTimeout(() => recorder.stop(), 33000)
+    window.setTimeout(() => recorder.stop(), 25000)
     setMessage('Recording the complete drone-show sequence…')
   }
 
@@ -506,7 +542,7 @@ function App() {
         <div className="stage-wrap">
           <div className="stage-top"><span><i/> NIGHT SKY · LIVE</span><span>{ready ? 'DRONE FORMATION' : 'WAITING FOR A PHOTOGRAPH'}</span></div>
           <canvas ref={canvasRef} className="sky-canvas" />
-          <div className="stage-caption">{scene === 'heart' ? 'A HEART IN THE NIGHT SKY' : scene === 'proposal' ? 'A PROPOSAL BENEATH THE STARS' : scene === 'hisPortrait' ? 'ANOTHER FACE JOINS THE SKY' : scene === 'forming' ? 'INDIVIDUAL DRONES FIND THEIR PLACES' : ready ? 'HER FACE, FORMED BY WHITE DRONE LIGHTS' : 'A SKY FULL OF POSSIBILITY'}</div>
+          <div className="stage-caption">{scene === 'heart' ? 'A HEART IN THE NIGHT SKY' : scene === 'proposal' ? 'TWO PORTRAITS · ONE QUESTION' : scene === 'forming' ? 'INDIVIDUAL DRONES FIND THEIR PLACES' : ready ? 'HER FACE, FORMED BY WHITE DRONE LIGHTS' : 'A SKY FULL OF POSSIBILITY'}</div>
         </div>
         <aside className="sky-controls">
           <div className="control-kicker">01 / YOUR PHOTOGRAPH</div>
@@ -518,7 +554,7 @@ function App() {
           <input ref={fileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={event => upload(event.target.files?.[0])}/>
           <p className="privacy-note">Processed on this device only. Upload another photograph whenever you like.</p>
           <div className="control-kicker second">02 / THE LIGHT SHOW</div>
-          <p className="show-description">Her uploaded face becomes a white drone portrait. A heart rises, your own fixed drone portrait appears, then a kneeling proposal unfolds beneath fireworks.</p>
+          <p className="show-description">Her uploaded portrait and your own drone portrait appear together, then a circular burst reveals the proposal beneath the heart and fireworks.</p>
           <div className="show-actions"><button className="secondary-button sound-button" onClick={toggleSound}>{soundOn ? '♫ SOUND ON' : '♪ SOUND OFF'}</button><button className="secondary-button record-button" onClick={recordVideo} disabled={!ready || busy}>◉ {busy ? 'RECORDING…' : 'RECORD THE SHOW'}</button></div>
           {showPreview && videoUrl && <div className="video-card"><div className="video-title">YOUR SHOW · VIDEO PREVIEW</div><video src={videoUrl} controls playsInline/><button className="download-button" onClick={download}>↓ DOWNLOAD VIDEO</button></div>}
           <p className="status">{message}</p>
