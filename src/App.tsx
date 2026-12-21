@@ -4,7 +4,7 @@ import './App.css'
 
 type Drone = { x: number; y: number; portraitX: number; portraitY: number; heartX: number; heartY: number; size: number; phase: number; brightness: number }
 type Dot = { x: number; y: number }
-type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'hisPortrait' | 'proposal'
+type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'proposal'
 
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 const VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
@@ -388,10 +388,6 @@ function App() {
       } else if (current === 'heart') {
         const dots = heartRef.current
         drawLights(dots, now, 2)
-      } else if (current === 'hisPortrait') {
-        // Kept as a transition-only legacy state; the full show now moves
-        // directly from the heart into the two-person proposal tableau.
-        drawLights(hisFaceRef.current, now, 1.75)
       } else if (current === 'proposal') {
         // Bring both drone portraits together above the proposal scene.
         drones.forEach(d => {
@@ -409,6 +405,7 @@ function App() {
           ctx.arc(x, y, 1.05, 0, Math.PI * 2); ctx.fill()
         })
         ctx.shadowBlur = 0
+        drawLights(heartRef.current, now, 1.7)
         drawLights(proposalRef.current, now, 1.9)
         // Expanding circular halo and radial sparkles announce the proposal.
         if (elapsed < 1500) {
