@@ -4,7 +4,7 @@ import './App.css'
 
 type Drone = { x: number; y: number; portraitX: number; portraitY: number; heartX: number; heartY: number; size: number; phase: number; brightness: number }
 type Dot = { x: number; y: number }
-type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'proposal'
+type Scene = 'idle' | 'forming' | 'portrait' | 'heart' | 'hisPortrait' | 'proposal'
 
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 const VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
@@ -52,6 +52,9 @@ function App() {
   const dronesRef = useRef<Drone[]>([])
   const heartRef = useRef<Dot[]>([])
   const proposalRef = useRef<Dot[]>([])
+  const hisFaceRef = useRef<Dot[]>([])
+  const audioRef = useRef<AudioContext | null>(null)
+  const soundEnabledRef = useRef(true)
   const faceLandmarkerRef = useRef<FaceLandmarker | null>(null)
   const sceneRef = useRef<Scene>('idle')
   const startRef = useRef(0)
@@ -62,6 +65,71 @@ function App() {
   const [message, setMessage] = useState('Choose a photograph to begin the show.')
   const [videoUrl, setVideoUrl] = useState('')
   const [showPreview, setShowPreview] = useState(false)
+  const [soundOn, setSoundOn] = useState(true)
+
+  const makeHisPortrait = () => {
+    // A fixed, hand-tuned drone-light portrait based on the supplied front-facing
+    // reference: swept-up hair, broad brows, direct eyes and a full beard.
+    const paths: [number, number][][] = [
+      [[520,105],[548,76],[590,60],[640,54],[690,60],[732,78],[760,112],[770,150]],
+      [[520,105],[500,145],[492,210],[500,290],[515,365],[545,430],[590,470],[640,484],[690,470],[735,430],[765,365],[780,290],[788,210],[770,150]],
+      [[520,105],[548,128],[580,135],[610,125],[640,116],[675,125],[708,135],[742,120],[760,112]],
+      [[525,190],[555,174],[590,170],[620,183]], [[660,183],[690,170],[725,174],[755,190]],
+      [[540,215],[565,205],[590,210],[608,224],[585,231],[560,230],[540,215]],
+      [[672,224],[690,210],[715,205],[740,215],[740,230],[715,231],[690,230],[672,224]],
+      [[640,205],[630,250],[620,286],[640,300],[660,286]],
+      [[600,330],[620,318],[640,322],[660,318],[680,330],[670,350],[650,360],[630,360],[610,350],[600,330]],
+      [[520,305],[540,330],[555,365],[585,395],[620,415],[640,420],[660,415],[695,395],[725,365],[750,330],[770,305]],
+      [[520,305],[530,365],[560,415],[600,450],[640,462],[680,450],[720,415],[750,365],[770,305]],
+      [[550,375],[575,390],[600,398],[620,402]], [[660,402],[680,398],[705,390],[730,375]],
+      [[540,150],[560,145],[585,150]], [[695,150],[720,145],[745,150]],
+    ]
+    const dots = paths.flatMap(path => lineDots(path, 6))
+    dots.push(...circleDots(575,218,3,3),...circleDots(710,218,3,3))
+    // Fine beard texture is represented by short, staggered light rows.
+    for (let y=365;y<445;y+=9) {
+      const spread = Math.max(0, 1-Math.abs(y-405)/48)
+      for (let x=565+Math.floor((1-spread)*35);x<715-Math.floor((1-spread)*35);x+=11) {
+        if ((x+y)%3!==0) dots.push({x:x+(y%2?3:0),y})
+      }
+    }
+    hisFaceRef.current = dots
+  }
+
+  const getAudio = () => {
+    if (!audioRef.current) {
+      const AudioCtor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (AudioCtor) audioRef.current = new AudioCtor()
+    }
+    return audioRef.current
+  }
+
+  const playRocketSound = () => {
+    if (!soundEnabledRef.current) return
+    const audio = getAudio()
+    if (!audio) return
+    void audio.resume()
+    const now = audio.currentTime
+    const osc = audio.createOscillator(), gain = audio.createGain()
+    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(420, now); osc.frequency.exponentialRampToValueAtTime(1050, now + .72)
+    gain.gain.setValueAtTime(.0001, now); gain.gain.exponentialRampToValueAtTime(.12, now + .08); gain.gain.exponentialRampToValueAtTime(.0001, now + .78)
+    osc.connect(gain); gain.connect(audio.destination); osc.start(now); osc.stop(now + .8)
+  }
+
+  const playBurstSound = () => {
+    if (!soundEnabledRef.current) return
+    const audio = getAudio()
+    if (!audio) return
+    void audio.resume()
+    const now = audio.currentTime
+    const buffer = audio.createBuffer(1, audio.sampleRate * .8, audio.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length)
+    const noise = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain()
+    noise.buffer=buffer; filter.type='lowpass'; filter.frequency.setValueAtTime(1800,now); filter.frequency.exponentialRampToValueAtTime(260,now+.65)
+    gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(.24,now+.025); gain.gain.exponentialRampToValueAtTime(.0001,now+.78)
+    noise.connect(filter);filter.connect(gain);gain.connect(audio.destination);noise.start(now);noise.stop(now+.8)
+  }
 
   const changeScene = (next: Scene) => {
     sceneRef.current = next
@@ -177,6 +245,7 @@ function App() {
     }
     if (drones.length < 350) return false
     dronesRef.current = drones
+    makeHisPortrait()
     // Keep the heart high and compact so the couple has a clear stage beneath it.
     heartRef.current = lineDots(Array.from({ length: 161 }, (_, i) => {
       const t = (i / 160) * Math.PI * 2
@@ -251,19 +320,40 @@ function App() {
       ctx.shadowBlur = 0
     }
     const fireworks = (time: number) => {
-      const cycle = time % 7200
-      if (cycle > 850) return
-      const burst = Math.floor(time / 7200)
-      const cx = 140 + (burst * 317) % 1000
-      const cy = 105 + (burst * 83) % 180
-      const progress = cycle / 850
-      for (let i = 0; i < 42; i++) {
-        const a = i * Math.PI * 2 / 42
-        const r = progress * (12 + (i % 4) * 5)
-        ctx.beginPath()
-        ctx.fillStyle = `rgba(255,255,255,${(1 - progress) * .8})`
-        ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.2, 0, Math.PI * 2)
-        ctx.fill()
+      // Two rockets per cycle: a visible rising trail followed by a wide,
+      // multi-ring burst with falling gold/white sparks.
+      const cycle = time % 5600
+      const launchAt = 900
+      const launchDuration = 1050
+      const burstAt = launchAt + launchDuration
+      const burstDuration = 1900
+      const cx = 240 + (Math.floor(time / 5600) * 373) % 800
+      const cy = 115 + (Math.floor(time / 5600) * 71) % 115
+      if (cycle >= launchAt && cycle < burstAt) {
+        const p = (cycle-launchAt)/launchDuration
+        const x = cx + Math.sin(p*2.2)*24
+        const y = H - 35 - p*(H- cy-35)
+        for(let i=0;i<18;i++){
+          const tail=p-i*.012
+          if(tail<0)continue
+          ctx.beginPath();ctx.fillStyle=`rgba(255,218,164,${Math.max(0,.8-i*.04)})`
+          ctx.shadowColor='#ffd59b';ctx.shadowBlur=10
+          ctx.arc(x+Math.sin(i*1.7)*2,y+i*7,Math.max(.7,2-i*.06),0,Math.PI*2);ctx.fill()
+        }
+        ctx.shadowBlur=0
+      } else if(cycle>=burstAt && cycle<burstAt+burstDuration) {
+        const p=(cycle-burstAt)/burstDuration
+        for(let i=0;i<96;i++){
+          const a=i*Math.PI*2/96
+          const speed=34+(i%7)*7
+          const radius=p*speed
+          const fall=p*p*78
+          const alpha=Math.max(0,1-p)
+          ctx.beginPath();ctx.fillStyle=i%4===0?`rgba(255,205,135,${alpha})`:`rgba(248,251,255,${alpha*.92})`
+          ctx.shadowColor=i%4===0?'#ffc779':'#ffffff';ctx.shadowBlur=8
+          ctx.arc(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius+fall,Math.max(.65,1.9-p),0,Math.PI*2);ctx.fill()
+        }
+        ctx.shadowBlur=0
       }
     }
     const draw = () => {
@@ -302,6 +392,8 @@ function App() {
       } else if (current === 'heart') {
         const dots = heartRef.current
         drawLights(dots, now, 2)
+      } else if (current === 'hisPortrait') {
+        drawLights(hisFaceRef.current, now, 1.75)
       } else if (current === 'proposal') {
         drawLights(heartRef.current, now, 2)
         drawLights(proposalRef.current, now, 1.9)
@@ -323,11 +415,14 @@ function App() {
         changeScene('heart')
         setMessage('The portrait is dissolving into a heart.')
       } else if (current === 'heart' && elapsed > 3600) {
+        changeScene('hisPortrait')
+        setMessage('And now, another face joins the sky…')
+      } else if (current === 'hisPortrait' && elapsed > 5200) {
         changeScene('proposal')
         setMessage('A proposal beneath the heart.')
-      } else if (current === 'proposal' && elapsed > 6000) {
+      } else if (current === 'proposal' && elapsed > 8500) {
         changeScene('portrait')
-        setMessage('The portrait returns to the night sky.')
+        setMessage('The story begins again beneath the stars.')
       }
       animationFrameId = requestAnimationFrame(draw)
     }
@@ -387,8 +482,14 @@ function App() {
       setMessage('Your video is ready to preview or save.')
     }
     recorder.start()
-    window.setTimeout(() => recorder.stop(), 21000)
+    window.setTimeout(() => recorder.stop(), 33000)
     setMessage('Recording the complete drone-show sequence…')
+  }
+
+  const toggleSound = () => {
+    const next = !soundOn
+    setSoundOn(next); soundEnabledRef.current = next
+    if (next) { const audio = getAudio(); if (audio) void audio.resume() }
   }
 
   const download = () => {
@@ -414,7 +515,7 @@ function App() {
         <div className="stage-wrap">
           <div className="stage-top"><span><i/> NIGHT SKY · LIVE</span><span>{ready ? 'DRONE FORMATION' : 'WAITING FOR A PHOTOGRAPH'}</span></div>
           <canvas ref={canvasRef} className="sky-canvas" />
-          <div className="stage-caption">{scene === 'heart' ? 'A HEART IN THE NIGHT SKY' : scene === 'proposal' ? 'A PROPOSAL BENEATH THE STARS' : scene === 'forming' ? 'INDIVIDUAL DRONES FIND THEIR PLACES' : ready ? 'HER FACE, FORMED BY WHITE DRONE LIGHTS' : 'A SKY FULL OF POSSIBILITY'}</div>
+          <div className="stage-caption">{scene === 'heart' ? 'A HEART IN THE NIGHT SKY' : scene === 'proposal' ? 'A PROPOSAL BENEATH THE STARS' : scene === 'hisPortrait' ? 'ANOTHER FACE JOINS THE SKY' : scene === 'forming' ? 'INDIVIDUAL DRONES FIND THEIR PLACES' : ready ? 'HER FACE, FORMED BY WHITE DRONE LIGHTS' : 'A SKY FULL OF POSSIBILITY'}</div>
         </div>
         <aside className="sky-controls">
           <div className="control-kicker">01 / YOUR PHOTOGRAPH</div>
@@ -426,8 +527,8 @@ function App() {
           <input ref={fileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={event => upload(event.target.files?.[0])}/>
           <p className="privacy-note">Processed on this device only. Upload another photograph whenever you like.</p>
           <div className="control-kicker second">02 / THE LIGHT SHOW</div>
-          <p className="show-description">A sparse formation of individual white drones creates the portrait, then reshapes into a heart and a proposal scene.</p>
-          <button className="secondary-button record-button" onClick={recordVideo} disabled={!ready || busy}>◉ {busy ? 'RECORDING…' : 'RECORD THE SHOW'}</button>
+          <p className="show-description">Her uploaded face becomes a white drone portrait. A heart rises, your own fixed drone portrait appears, then a kneeling proposal unfolds beneath fireworks.</p>
+          <div className="show-actions"><button className="secondary-button sound-button" onClick={toggleSound}>{soundOn ? '♫ SOUND ON' : '♪ SOUND OFF'}</button><button className="secondary-button record-button" onClick={recordVideo} disabled={!ready || busy}>◉ {busy ? 'RECORDING…' : 'RECORD THE SHOW'}</button></div>
           {showPreview && videoUrl && <div className="video-card"><div className="video-title">YOUR SHOW · VIDEO PREVIEW</div><video src={videoUrl} controls playsInline/><button className="download-button" onClick={download}>↓ DOWNLOAD VIDEO</button></div>}
           <p className="status">{message}</p>
         </aside>
