@@ -18,8 +18,8 @@ button{font:inherit;cursor:pointer}
 .stage-wrap{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;background:#030711;border:1px solid #263248;border-radius:9px;overflow:hidden;box-shadow:0 24px 80px #0007}
 .stage-top{position:relative;z-index:2;flex:0 0 42px;height:42px;min-height:42px;padding:0 15px;display:flex;align-items:center;justify-content:space-between;color:#8693a7;border-bottom:1px solid #ffffff13;white-space:nowrap;overflow:hidden}
 .stage-top span:first-child{color:#cbd5df}
-.sky-canvas{display:block;flex:0 0 auto;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#030711}
-.stage-caption{position:absolute;bottom:15px;left:17px;color:#c0ccdc;font-size:8px;text-shadow:0 1px 5px #000}
+.sky-canvas{display:block;flex:0 0 auto;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#030711;}
+.stage-caption{position:absolute;bottom:15px;left:17px;color:#c0ccdc;font-size:8px;text-shadow:0 1px 5px #000;pointer-events:none}
 .sky-controls{padding:19px;border:1px solid #263248;background:#0d1421;border-radius:9px}
 .control-kicker{color:#cbb28c}
 .upload-card{width:100%;margin-top:13px;min-height:116px;border:1px dashed #53627a;background:#111c2c;color:#f1e7d8;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px}
@@ -32,8 +32,11 @@ button{font:inherit;cursor:pointer}
 .show-description{margin:12px 0 14px}
 .secondary-button,.download-button{width:100%;height:43px;margin-top:8px;border-radius:5px}
 .secondary-button{background:#121e2e;border:1px solid #45536a;color:#d7dce3}
-.secondary-button:hover{border-color:#c5a77e}
+.secondary-button:hover{border-color:#c5a77e;background:#1a2a40}
 .secondary-button:disabled{opacity:.35;cursor:not-allowed}
+.show-actions{display:grid;grid-template-columns:1fr;gap:7px}
+.sound-button{height:35px;color:#d9bd92;font-size:8px}
+.record-button{height:46px}
 .video-card{margin-top:17px;padding:10px;border:1px solid #44536a;border-radius:6px;background:#080e19}
 .video-title{font-size:8px;color:#c9b18b;margin:2px 0 10px}
 .video-card video{width:100%;display:block;background:#050914;border-radius:4px}
